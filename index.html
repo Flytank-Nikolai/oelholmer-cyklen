@@ -65,18 +65,21 @@
     /* Navigation Tabs */
     .tabs {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
       background: #E2EAE2;
-      padding: 5px;
+      padding: 6px;
       border-radius: var(--radius);
       margin-bottom: 18px;
+    }
+    @media (min-width: 600px) {
+      .tabs { grid-template-columns: repeat(6, 1fr); }
     }
     .tab-btn {
       border: none;
       background: transparent;
-      padding: 11px 4px;
-      font-size: 0.85rem;
+      padding: 10px 6px;
+      font-size: 0.84rem;
       font-weight: 700;
       color: var(--text);
       border-radius: 10px;
@@ -105,6 +108,15 @@
       margin: 0 0 10px;
       font-size: 1.25rem;
       color: var(--primary);
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
     }
 
     /* Winter Banner */
@@ -154,7 +166,7 @@
       padding: 5px 10px;
       border-radius: 999px;
       font-weight: 800;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       text-transform: uppercase;
       white-space: nowrap;
     }
@@ -175,11 +187,11 @@
       display: block;
       font-weight: 700;
       margin: 12px 0 5px;
-      font-size: 0.98rem;
+      font-size: 0.96rem;
     }
     input, select, textarea {
       width: 100%;
-      padding: 13px 14px;
+      padding: 12px 13px;
       font-size: 1rem;
       border: 2px solid var(--border);
       border-radius: 10px;
@@ -190,6 +202,25 @@
     input:focus, select:focus, textarea:focus {
       outline: none;
       border-color: var(--primary);
+    }
+
+    /* Afbalanceret dato- og tidslayout (klokkeslæt med tydelig plads) */
+    .datetime-row {
+      display: grid;
+      grid-template-columns: 0.88fr 1.12fr;
+      gap: 10px;
+      align-items: end;
+    }
+    @media (max-width: 480px) {
+      .datetime-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+    }
+    .time-select-prominent {
+      border-color: #6EA874;
+      background: #FAFDF9;
+      font-weight: 700;
     }
 
     .row-2 {
@@ -302,6 +333,14 @@
     }
     .booking-item:last-child { border-bottom: none; }
 
+    .wish-item {
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      background: #FAFDF9;
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+
     .alert {
       padding: 14px;
       border-radius: 10px;
@@ -324,6 +363,12 @@
       color: var(--muted);
       font-size: 0.88rem;
     }
+    .version-sig {
+      margin-top: 8px;
+      font-size: 0.76rem;
+      color: #7A8B7C;
+      letter-spacing: 0.02em;
+    }
   </style>
 </head>
 <body>
@@ -335,16 +380,22 @@
 
 <div class="container">
   <!-- Navigation -->
-  <nav class="tabs">
-    <button class="tab-btn active" onclick="switchTab('oversigt', this)">Oversigt</button>
-    <button class="tab-btn" onclick="switchTab('book', this)">Book cykel</button>
-    <button class="tab-btn" onclick="switchTab('mine', this)">Min kode</button>
-    <button class="tab-btn" onclick="switchTab('bliv', this)">Bliv oprettet</button>
-    <button class="tab-btn" onclick="switchTab('fejl', this)">Fejlmeld</button>
+  <nav class="tabs" id="main-tabs">
+    <button class="tab-btn active" data-tab="oversigt" onclick="switchTab('oversigt', this)">Oversigt</button>
+    <button class="tab-btn" data-tab="book" onclick="switchTab('book', this)">Book cykel</button>
+    <button class="tab-btn" data-tab="mine" onclick="switchTab('mine', this)">Min kode</button>
+    <button class="tab-btn" data-tab="bliv" onclick="switchTab('bliv', this)">Bliv oprettet</button>
+    <button class="tab-btn" data-tab="fejl" onclick="switchTab('fejl', this)">Fejlmeld</button>
+    <button class="tab-btn" data-tab="onsk" onclick="switchTab('onsk', this)">Ønsk funktion</button>
   </nav>
 
   <!-- TAB 1: OVERSIGT -->
   <section id="view-oversigt" class="view active">
+    <div class="top-bar">
+      <span id="last-updated-txt" style="font-size:0.86rem; color:var(--muted);">Opdateres automatisk...</span>
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:0;" onclick="refreshAppAndData()">🔄 Opdater</button>
+    </div>
+
     <div id="winter-banner-box"></div>
     <div id="loading-status" class="spinner">Henter cykelstatus...</div>
     <div id="bike-cards" class="bike-grid"></div>
@@ -365,7 +416,7 @@
     </div>
   </section>
 
-  <!-- TAB 2: BOOK CYKEL (24-TIMERS UR + FLERE DAGE) -->
+  <!-- TAB 2: BOOK CYKEL (15-MINUTTERS TRIN + AUTO-START + FORTIDSSPÆRRING) -->
   <section id="view-book" class="view">
     <div class="card">
       <h2>📅 Book en cykel</h2>
@@ -374,32 +425,32 @@
       <label for="book-cykel">Vælg cykel</label>
       <select id="book-cykel"></select>
 
-      <div class="row-2">
+      <div class="datetime-row">
         <div>
           <label for="book-start-dato">Startdato</label>
-          <input type="date" id="book-start-dato" onchange="syncEndDate()" />
+          <input type="date" id="book-start-dato" onchange="onDateChange('start')" />
         </div>
         <div>
-          <label for="book-start-tid">Fra kl. (24-timers)</label>
-          <select id="book-start-tid"></select>
+          <label for="book-start-tid">Fra kl. (15-min. trin)</label>
+          <select id="book-start-tid" class="time-select-prominent" onchange="onStartTimeChange()"></select>
         </div>
       </div>
 
-      <div class="row-2">
+      <div class="datetime-row">
         <div>
           <label for="book-slut-dato">Slutdato</label>
-          <input type="date" id="book-slut-dato" />
+          <input type="date" id="book-slut-dato" onchange="onDateChange('slut')" />
         </div>
         <div>
-          <label for="book-slut-tid">Til kl. (24-timers)</label>
-          <select id="book-slut-tid"></select>
+          <label for="book-slut-tid">Til kl. (15-min. trin)</label>
+          <select id="book-slut-tid" class="time-select-prominent"></select>
         </div>
       </div>
 
       <label for="book-tlf">Dit godkendte mobilnummer</label>
       <input type="tel" id="book-tlf" placeholder="F.eks. 12345678" inputmode="numeric" />
       <div style="font-size:0.88rem; color:var(--muted); margin-top:4px;">
-        Ikke oprettet endnu? <a href="#" onclick="switchTab('bliv', document.querySelectorAll('.tab-btn')[3]); return false;" style="color:var(--primary); font-weight:700;">Anmod om adgang her</a>.
+        Ikke oprettet endnu? <a href="#" onclick="switchTabByName('bliv'); return false;" style="color:var(--primary); font-weight:700;">Anmod om adgang her</a>.
       </div>
 
       <div class="checkbox-row">
@@ -490,7 +541,45 @@
     </div>
   </section>
 
-  <!-- TAB 6: ADMIN / TOVHOLDER -->
+  <!-- TAB 6: ØNSK FUNKTION (FÆLLES FOR BRUGERE & TOVHOLDERE) -->
+  <section id="view-onsk" class="view">
+    <div class="card">
+      <h2>💡 Ønsk funktion</h2>
+      <p style="color:var(--muted); margin-top:0;">
+        Har du en god idé til en forbedring af Ølholmer-cyklen? Skriv den her – så er alle ønsker samlet ét sted for både brugere og tovholdere.
+      </p>
+      <div id="onsk-result"></div>
+
+      <label for="onsk-rolle">Indsend som</label>
+      <select id="onsk-rolle" onchange="toggleWishPinField()">
+        <option value="Bruger">Borger / Bruger</option>
+        <option value="Tovholder">Tovholder</option>
+      </select>
+
+      <div id="onsk-pin-wrap" style="display:none;">
+        <label for="onsk-pin">Tovholder- eller Master-kode</label>
+        <input type="password" id="onsk-pin" inputmode="numeric" placeholder="Indtast din kode" />
+      </div>
+
+      <label for="onsk-navn">Dit navn (valgfrit)</label>
+      <input type="text" id="onsk-navn" placeholder="F.eks. Anders" />
+
+      <label for="onsk-tekst">Dit funktionsønske</label>
+      <textarea id="onsk-tekst" rows="3" placeholder="Beskriv kort hvad du ønsker dig..."></textarea>
+
+      <button class="btn btn-primary" onclick="submitWish()">Send ønske</button>
+    </div>
+
+    <div class="card">
+      <h2>📋 Aktive ønsker</h2>
+      <p style="color:var(--muted); margin-top:0; font-size:0.92rem;">
+        Se hvad der allerede er ønsket, så vi undgår gengangere.
+      </p>
+      <div id="active-wishes-list"><p style="color:var(--muted);">Indlæser aktive ønsker...</p></div>
+    </div>
+  </section>
+
+  <!-- TAB 7: ADMIN / TOVHOLDER -->
   <section id="view-admin" class="view">
     <div class="card">
       <h2>⚙️ Tovholder / Admin</h2>
@@ -513,6 +602,7 @@
 <footer>
   Ølholmer-cyklen · Fælles glæde i 7160 Ølholm<br/>
   <a href="#" onclick="openAdminTab(); return false;" style="color:var(--muted); font-size:0.84rem;">Tovholder-login</a>
+  <div class="version-sig">v1.1 · Veedfald</div>
 </footer>
 
 <script>
@@ -521,17 +611,18 @@
   const API_URL = "https://script.google.com/macros/s/AKfycbwIDCr6n6Rj89YEuBnheifsHI-79-uqwpJcBEVHtLqGn7WBYyMNdURTgHglaN6En1TV/exec";
   // =========================================================================
 
-  let cachedStatus = { cykler: [], bookinger: [], config: { mobilePay: "123456", prisPrGang: 25, prisAarskort: 150, vinterhiAktiv: false, vinterhiReturDato: "" } };
+  const APP_VERSION = "v1.1";
+
+  let cachedStatus = {
+    cykler: [],
+    bookinger: [],
+    aktiveOnsker: [],
+    config: { mobilePay: "123456", prisPrGang: 25, prisAarskort: 150, vinterhiAktiv: false, vinterhiReturDato: "" }
+  };
   let preselectedCykelId = null;
 
   document.addEventListener("DOMContentLoaded", () => {
-    populate24hSelects();
-
-    const today = new Date().toISOString().split("T")[0];
-    document.getElementById("book-start-dato").value = today;
-    document.getElementById("book-start-dato").min = today;
-    document.getElementById("book-slut-dato").value = today;
-    document.getElementById("book-slut-dato").min = today;
+    initDateAndTimeInputs();
 
     // QR-kode parameter (?cykel=1, ?cykel=2 osv.)
     const params = new URLSearchParams(window.location.search);
@@ -547,29 +638,117 @@
     loadStatus();
   });
 
-  // Byg rene danske 24-timers rullemenuer (00:00 til 23:30)
-  function populate24hSelects() {
-    const startSel = document.getElementById("book-start-tid");
-    const slutSel = document.getElementById("book-slut-tid");
-    let options = "";
-    for (let h = 0; h < 24; h++) {
-      for (let m of ["00", "30"]) {
-        const hh = String(h).padStart(2, "0");
-        const val = `${hh}:${m}`;
-        options += `<option value="${val}">Kl. ${val}</option>`;
-      }
-    }
-    startSel.innerHTML = options;
-    slutSel.innerHTML = options;
-    startSel.value = "09:00";
-    slutSel.value = "15:00";
+  function getTodayLocalISO() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
 
-  function syncEndDate() {
-    const s = document.getElementById("book-start-dato").value;
-    const eEl = document.getElementById("book-slut-dato");
-    eEl.min = s;
-    if (eEl.value < s) eEl.value = s;
+  function getNext15MinSlot() {
+    const now = new Date();
+    const totalMinutes = now.getHours() * 60 + now.getMinutes();
+    const roundedUp = Math.ceil(totalMinutes / 15) * 15;
+    if (roundedUp >= 24 * 60) {
+      return { nextDay: true, minutesFromMidnight: 0 };
+    }
+    return { nextDay: false, minutesFromMidnight: roundedUp };
+  }
+
+  function minutesToHHMM(mins) {
+    const h = String(Math.floor(mins / 60)).padStart(2, "0");
+    const m = String(mins % 60).padStart(2, "0");
+    return `${h}:${m}`;
+  }
+
+  function initDateAndTimeInputs() {
+    const today = getTodayLocalISO();
+    const startDatoEl = document.getElementById("book-start-dato");
+    const slutDatoEl = document.getElementById("book-slut-dato");
+
+    startDatoEl.min = today;
+    slutDatoEl.min = today;
+    startDatoEl.value = today;
+    slutDatoEl.value = today;
+
+    populate15MinSelects();
+  }
+
+  // Byg 15-minutters intervaller (00:00 til 23:45) med automatisk nu-starttid
+  function populate15MinSelects() {
+    const startSel = document.getElementById("book-start-tid");
+    const slutSel = document.getElementById("book-slut-tid");
+    const startDato = document.getElementById("book-start-dato").value;
+    const today = getTodayLocalISO();
+
+    let allSlots = [];
+    for (let m = 0; m < 24 * 60; m += 15) {
+      allSlots.push(m);
+    }
+
+    const slotInfo = getNext15MinSlot();
+    const isToday = startDato === today;
+
+    let minAllowedStartMins = 0;
+    if (isToday && !slotInfo.nextDay) {
+      minAllowedStartMins = slotInfo.minutesFromMidnight;
+    }
+
+    const availableStartSlots = allSlots.filter(m => m >= minAllowedStartMins);
+    const slotsToRender = availableStartSlots.length > 0 ? availableStartSlots : allSlots;
+
+    startSel.innerHTML = slotsToRender
+      .map(m => `<option value="${minutesToHHMM(m)}">Kl. ${minutesToHHMM(m)}</option>`)
+      .join("");
+
+    slutSel.innerHTML = allSlots
+      .map(m => `<option value="${minutesToHHMM(m)}">Kl. ${minutesToHHMM(m)}</option>`)
+      .join("");
+
+    const defaultStartMins = slotsToRender[0];
+    startSel.value = minutesToHHMM(defaultStartMins);
+    setDefaultEndFromStart(defaultStartMins);
+  }
+
+  function setDefaultEndFromStart(startMins) {
+    const slutSel = document.getElementById("book-slut-tid");
+    const slutDatoEl = document.getElementById("book-slut-dato");
+    const startDato = document.getElementById("book-start-dato").value;
+    const endMins = startMins + 60; // Standard 1 times varighed
+
+    if (endMins < 24 * 60) {
+      slutSel.value = minutesToHHMM(endMins);
+    } else {
+      slutSel.value = minutesToHHMM(endMins % (24 * 60));
+      if (slutDatoEl.value === startDato) {
+        const d = new Date(startDato + "T12:00:00");
+        d.setDate(d.getDate() + 1);
+        const nextISO = d.toISOString().split("T")[0];
+        slutDatoEl.value = nextISO;
+      }
+    }
+  }
+
+  function onDateChange(which) {
+    const today = getTodayLocalISO();
+    const sDatoEl = document.getElementById("book-start-dato");
+    const eDatoEl = document.getElementById("book-slut-dato");
+
+    if (sDatoEl.value < today) sDatoEl.value = today;
+    eDatoEl.min = sDatoEl.value;
+    if (eDatoEl.value < sDatoEl.value) eDatoEl.value = sDatoEl.value;
+
+    if (which === "start") {
+      populate15MinSelects();
+    }
+  }
+
+  function onStartTimeChange() {
+    const startVal = document.getElementById("book-start-tid").value;
+    if (!startVal) return;
+    const [hh, mm] = startVal.split(":").map(Number);
+    setDefaultEndFromStart(hh * 60 + mm);
   }
 
   function showForgotHint() {
@@ -579,9 +758,17 @@
   function switchTab(tabName, btnEl) {
     document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-    document.getElementById("view-" + tabName).classList.add("active");
+    const viewEl = document.getElementById("view-" + tabName);
+    if (viewEl) viewEl.classList.add("active");
     if (btnEl) btnEl.classList.add("active");
+    if (tabName === "book") populate15MinSelects();
+    if (tabName === "onsk") renderActiveWishes();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function switchTabByName(tabName) {
+    const btn = document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
+    switchTab(tabName, btn);
   }
 
   function openAdminTab() {
@@ -589,11 +776,24 @@
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
     document.getElementById("view-admin").classList.add("active");
     if (currentAdminPin) loadAdmin();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function quickBook(cykelId) {
     document.getElementById("book-cykel").value = String(cykelId);
-    switchTab("book", document.querySelectorAll(".tab-btn")[1]);
+    switchTabByName("book");
+  }
+
+  async function refreshAppAndData() {
+    const txtEl = document.getElementById("last-updated-txt");
+    if (txtEl) txtEl.textContent = "Opdaterer...";
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+    } catch (e) {}
+    await loadStatus(true);
   }
 
   async function apiCall(payload) {
@@ -607,10 +807,11 @@
     return await res.json();
   }
 
-  async function loadStatus() {
+  async function loadStatus(showUpdatedToast = false) {
     const loader = document.getElementById("loading-status");
     try {
-      const res = await fetch(API_URL);
+      const sep = API_URL.includes("?") ? "&" : "?";
+      const res = await fetch(`${API_URL}${sep}_t=${Date.now()}`);
       const data = await res.json();
       loader.style.display = "none";
       if (!data.ok) throw new Error(data.error);
@@ -624,7 +825,6 @@
       document.querySelectorAll(".dyn-aar").forEach(el => el.textContent = cfg.prisAarskort);
       document.querySelectorAll(".dyn-mp").forEach(el => el.textContent = cfg.mobilePay);
 
-      // Vinterhi-banner
       const winterBox = document.getElementById("winter-banner-box");
       if (cfg.vinterhiAktiv) {
         const returStr = cfg.vinterhiReturDato ? formatDateDK(cfg.vinterhiReturDato) : "foråret";
@@ -638,7 +838,6 @@
         winterBox.innerHTML = "";
       }
 
-      // Udfyld cykel-dropdowns dynamisk (så nye cykler som Ølholm 3 dukker op automatisk)
       const cycleOpts = data.cykler.map(c => `<option value="${c.id}">${c.navn}</option>`).join("");
       document.getElementById("book-cykel").innerHTML = cycleOpts;
       document.getElementById("fejl-cykel").innerHTML = cycleOpts;
@@ -648,6 +847,16 @@
       }
 
       renderOverview();
+      renderActiveWishes();
+
+      const now = new Date();
+      const updatedEl = document.getElementById("last-updated-txt");
+      if (updatedEl) {
+        updatedEl.textContent = `Sidst opdateret kl. ${formatTime24(now.toISOString())} (${APP_VERSION})`;
+      }
+      if (showUpdatedToast && updatedEl) {
+        updatedEl.textContent = `✓ Opdateret kl. ${formatTime24(now.toISOString())} (${APP_VERSION})`;
+      }
     } catch (err) {
       loader.innerHTML = `<div class="alert alert-err">Kunne ikke hente cykelstatus endnu. Tjek forbindelsen eller Apps Script URL.</div>`;
     }
@@ -737,8 +946,24 @@
       return;
     }
 
-    const startISO = new Date(`${startDato}T${startTid}:00`).toISOString();
-    const slutISO = new Date(`${slutDato}T${slutTid}:00`).toISOString();
+    const startObj = new Date(`${startDato}T${startTid}:00`);
+    const slutObj = new Date(`${slutDato}T${slutTid}:00`);
+
+    if (slutObj <= startObj) {
+      resBox.innerHTML = `<div class="alert alert-err">Sluttidspunktet skal være efter starttidspunktet.</div>`;
+      return;
+    }
+
+    // Spær fortid i brugerfladen
+    const now = new Date();
+    if (startObj < now) {
+      resBox.innerHTML = `<div class="alert alert-err">Starttidspunktet ligger i fortiden. Vælg et tidspunkt fra nu og frem.</div>`;
+      populate15MinSelects();
+      return;
+    }
+
+    const startISO = startObj.toISOString();
+    const slutISO = slutObj.toISOString();
 
     resBox.innerHTML = `<div class="spinner">Opretter booking...</div>`;
     localStorage.setItem("olholm_tlf", tlf);
@@ -902,6 +1127,63 @@
     loadStatus();
   }
 
+  // ==================== ØNSK FUNKTION ====================
+  function toggleWishPinField() {
+    const rolle = document.getElementById("onsk-rolle").value;
+    document.getElementById("onsk-pin-wrap").style.display = rolle === "Tovholder" ? "block" : "none";
+  }
+
+  async function submitWish() {
+    const resBox = document.getElementById("onsk-result");
+    const rolle = document.getElementById("onsk-rolle").value;
+    const pin = document.getElementById("onsk-pin").value.trim();
+    const afsender = document.getElementById("onsk-navn").value.trim();
+    const oenske = document.getElementById("onsk-tekst").value.trim();
+
+    if (!oenske) {
+      resBox.innerHTML = `<div class="alert alert-err">Skriv venligst et funktionsønske før du sender.</div>`;
+      return;
+    }
+
+    resBox.innerHTML = `<div class="spinner">Sender ønske...</div>`;
+    const data = await apiCall({ action: "submitWish", rolle, adminPin: pin, afsender, oenske });
+    if (!data.ok) {
+      resBox.innerHTML = `<div class="alert alert-err">${data.error}</div>`;
+      return;
+    }
+
+    resBox.innerHTML = `<div class="alert alert-ok">✅ Tak for dit forslag! Ønsket er gemt og vises nu under Aktive ønsker.</div>`;
+    document.getElementById("onsk-tekst").value = "";
+    await loadStatus();
+  }
+
+  function renderActiveWishes() {
+    const listEl = document.getElementById("active-wishes-list");
+    if (!listEl) return;
+    const onsker = cachedStatus.aktiveOnsker || [];
+
+    if (onsker.length === 0) {
+      listEl.innerHTML = `<p style="color:var(--muted); margin:0;">Ingen aktive ønsker lige nu.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = onsker.map(o => {
+      const badgeClass = o.status === "Læst" ? "badge-ok" : "badge-wait";
+      const statusLabel = o.status === "Læst" ? "Læst" : "Aktiv / Ny";
+      return `
+        <div class="wish-item">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+            <span style="font-size:0.84rem; color:var(--muted);">
+              <strong>${o.afsender || "Anonym"}</strong> · ${o.rolle}${o.dato ? " · " + formatDateDK(o.dato) : ""}
+            </span>
+            <span class="badge ${badgeClass}">${statusLabel}</span>
+          </div>
+          <div style="font-weight:600;">${escapeHtml(o.oenske)}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
   // ==================== ADMIN / TOVHOLDER & MASTER ====================
   let currentAdminPin = "";
 
@@ -955,8 +1237,57 @@
     }
     html += `</div>`;
 
-    // B. KUN MASTER (DIG): Styring af Tovholder-koder
+    // B. KUN MASTER (DIG): Ønske-kasser (Nye vs. Læste -> Udført/Slet) + Tovholder-koder
     if (data.isMaster) {
+      const nyeOnsker = (data.onsker || []).filter(o => o.status !== "Læst");
+      const laesteOnsker = (data.onsker || []).filter(o => o.status === "Læst");
+
+      html += `
+        <div class="card" style="background:#FFFDF5; border-color:#EAB308;">
+          <h3 style="margin-top:0; color:#854D0E;">💡 Ønskeboks (Master-oversigt)</h3>
+          <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+            Markér ønsker som læst for at gennemgå dem, og slet/marker udført først når opgaven er løst.
+          </p>
+
+          <div class="row-2" style="grid-template-columns:1fr;">
+            <div style="background:#FFFFFF; border:1px solid #FDE68A; border-radius:10px; padding:12px;">
+              <strong style="color:#92400E;">📥 Nye / Ulæste ønsker (${nyeOnsker.length})</strong>
+              ${nyeOnsker.length === 0
+                ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen ulæste ønsker.</p>`
+                : nyeOnsker.map(o => `
+                  <div class="booking-item">
+                    <div>
+                      <strong>${escapeHtml(o.oenske)}</strong><br/>
+                      <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)} · ${formatDateDK(o.dato)}</span>
+                    </div>
+                    <div style="display:flex; gap:6px;">
+                      <button class="btn btn-primary btn-sm" onclick="markWishRead('${o.id}')">Markér som læst</button>
+                      <button class="btn btn-danger btn-sm" onclick="completeWish('${o.id}')">Udført & slet</button>
+                    </div>
+                  </div>
+                `).join("")
+              }
+            </div>
+
+            <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:10px; padding:12px; margin-top:8px;">
+              <strong style="color:#166534;">📖 Læste ønsker – afventer udførelse (${laesteOnsker.length})</strong>
+              ${laesteOnsker.length === 0
+                ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen læste ønsker på venteliste.</p>`
+                : laesteOnsker.map(o => `
+                  <div class="booking-item">
+                    <div>
+                      <strong>${escapeHtml(o.oenske)}</strong><br/>
+                      <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)}${o.laestDato ? " · Læst " + formatDateDK(o.laestDato) : ""}</span>
+                    </div>
+                    <button class="btn btn-danger btn-sm" onclick="completeWish('${o.id}')">Udført & slet</button>
+                  </div>
+                `).join("")
+              }
+            </div>
+          </div>
+        </div>
+      `;
+
       html += `
         <div class="card" style="background:#F0F9FF; border-color:#38BDF8;">
           <h3 style="margin-top:0; color:#0369A1;">🛡️ Master-kontrol: Tovholder-koder</h3>
@@ -1141,6 +1472,19 @@
     panel.innerHTML = html;
   }
 
+  async function markWishRead(oenskeId) {
+    await apiCall({ action: "admin_markWishRead", adminPin: currentAdminPin, oenskeId });
+    loadAdmin();
+    loadStatus();
+  }
+
+  async function completeWish(oenskeId) {
+    if (!confirm("Marker ønsket som udført og fjern det fra aktive ønsker? (Det gemmes som Udført i Sheet-loggen).")) return;
+    await apiCall({ action: "admin_completeWish", adminPin: currentAdminPin, oenskeId });
+    loadAdmin();
+    loadStatus();
+  }
+
   async function saveCycle(id) {
     const navn = document.getElementById(`adm-name-${id}`).value;
     const beskrivelse = document.getElementById(`adm-desc-${id}`).value;
@@ -1242,6 +1586,14 @@
     if (!confirm("Slet denne tovholder-kode?")) return;
     await apiCall({ action: "admin_deleteTovholder", adminPin: currentAdminPin, id });
     loadAdmin();
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   // 100% dansk 24-timers formatering (aldrig AM/PM)
