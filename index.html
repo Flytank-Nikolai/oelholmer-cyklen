@@ -62,6 +62,33 @@
       padding: 16px;
     }
 
+    /* Top status banners (zero popups / zero permission prompts) */
+    #app-top-banners {
+      margin-bottom: 12px;
+    }
+    .top-banner {
+      border-radius: var(--radius);
+      padding: 12px 15px;
+      margin-bottom: 8px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .top-banner-active {
+      background: #E8F5E9;
+      border: 2px solid #2E7D32;
+      color: #1B5E20;
+    }
+    .top-banner-warn {
+      background: #FEF7E0;
+      border: 2px solid #F59E0B;
+      color: #7C2D12;
+    }
+
     /* Navigation Tabs */
     .tabs {
       display: grid;
@@ -108,6 +135,42 @@
       margin: 0 0 10px;
       font-size: 1.25rem;
       color: var(--primary);
+    }
+
+    /* Collapsible Admin Sections */
+    details.admin-box {
+      background: #F8FAF8;
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    details.admin-box > summary {
+      padding: 14px 16px;
+      font-weight: 800;
+      font-size: 1.02rem;
+      color: var(--primary);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+    details.admin-box > summary::-webkit-details-marker {
+      display: none;
+    }
+    details.admin-box > summary::after {
+      content: "▾";
+      font-size: 1.15rem;
+      transition: transform 0.15s ease;
+    }
+    details.admin-box[open] > summary::after {
+      transform: rotate(180deg);
+    }
+    details.admin-box > .admin-box-body {
+      padding: 4px 16px 16px;
+      border-top: 1px solid #E2EAE2;
     }
 
     .top-bar {
@@ -191,6 +254,8 @@
     }
     input, select, textarea {
       width: 100%;
+      min-width: 0;
+      max-width: 100%;
       padding: 12px 13px;
       font-size: 1rem;
       border: 2px solid var(--border);
@@ -198,6 +263,17 @@
       background: #FFFFFF;
       color: var(--text);
       font-family: inherit;
+    }
+    /* iOS Safari date input width & alignment fix */
+    input[type="date"] {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      -webkit-appearance: none;
+      appearance: none;
+      text-align: left;
+      min-height: 48px;
     }
     input:focus, select:focus, textarea:focus {
       outline: none;
@@ -207,13 +283,16 @@
     /* Afbalanceret dato- og tidslayout (klokkeslæt med tydelig plads) */
     .datetime-row {
       display: grid;
-      grid-template-columns: 0.88fr 1.12fr;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
       gap: 10px;
       align-items: end;
     }
+    .datetime-row > div {
+      min-width: 0;
+    }
     @media (max-width: 480px) {
       .datetime-row {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 4px;
       }
     }
@@ -225,8 +304,11 @@
 
     .row-2 {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 10px;
+    }
+    .row-2 > * {
+      min-width: 0;
     }
 
     .btn {
@@ -379,6 +461,9 @@
 </header>
 
 <div class="container">
+  <!-- Automatisk top-banner (aktiv tur & årskort-udløb – helt uden popups) -->
+  <div id="app-top-banners"></div>
+
   <!-- Navigation -->
   <nav class="tabs" id="main-tabs">
     <button class="tab-btn active" data-tab="oversigt" onclick="switchTab('oversigt', this)">Oversigt</button>
@@ -448,7 +533,7 @@
       </div>
 
       <label for="book-tlf">Dit godkendte mobilnummer</label>
-      <input type="tel" id="book-tlf" placeholder="F.eks. 12345678" inputmode="numeric" />
+      <input type="tel" id="book-tlf" placeholder="F.eks. 12345678" inputmode="numeric" onchange="refreshUserTopBanners()" />
       <div style="font-size:0.88rem; color:var(--muted); margin-top:4px;">
         Ikke oprettet endnu? <a href="#" onclick="switchTabByName('bliv'); return false;" style="color:var(--primary); font-weight:700;">Anmod om adgang her</a>.
       </div>
@@ -602,7 +687,7 @@
 <footer>
   Ølholmer-cyklen · Fælles glæde i 7160 Ølholm<br/>
   <a href="#" onclick="openAdminTab(); return false;" style="color:var(--muted); font-size:0.84rem;">Tovholder-login</a>
-  <div class="version-sig">v1.1 · Veedfald</div>
+  <div class="version-sig">v1.3 · Veedfald</div>
 </footer>
 
 <script>
@@ -611,7 +696,7 @@
   const API_URL = "https://script.google.com/macros/s/AKfycbwIDCr6n6Rj89YEuBnheifsHI-79-uqwpJcBEVHtLqGn7WBYyMNdURTgHglaN6En1TV/exec";
   // =========================================================================
 
-  const APP_VERSION = "v1.1";
+  const APP_VERSION = "v1.3";
 
   let cachedStatus = {
     cykler: [],
@@ -620,11 +705,11 @@
     config: { mobilePay: "123456", prisPrGang: 25, prisAarskort: 150, vinterhiAktiv: false, vinterhiReturDato: "" }
   };
   let preselectedCykelId = null;
+  let lastKnownUserSummary = null;
 
   document.addEventListener("DOMContentLoaded", () => {
     initDateAndTimeInputs();
 
-    // QR-kode parameter (?cykel=1, ?cykel=2 osv.)
     const params = new URLSearchParams(window.location.search);
     const cykelParam = params.get("cykel");
     if (cykelParam) preselectedCykelId = cykelParam;
@@ -635,8 +720,142 @@
       document.getElementById("mine-tlf").value = savedTlf;
     }
 
+    const savedSummary = localStorage.getItem("olholm_user_summary");
+    if (savedSummary) {
+      try {
+        lastKnownUserSummary = JSON.parse(savedSummary);
+      } catch (e) {}
+    }
+
+    renderTopBanners();
     loadStatus();
+    setInterval(renderTopBanners, 30000);
   });
+
+  function cleanPhoneClient(p) {
+    return String(p || "").replace(/\D/g, "").replace(/^45/, "");
+  }
+
+  function updateStoredUserSummary(partial) {
+    const currentTlf = cleanPhoneClient(
+      partial.telefon ||
+      document.getElementById("mine-tlf").value ||
+      document.getElementById("book-tlf").value ||
+      localStorage.getItem("olholm_tlf") ||
+      ""
+    );
+    if (!currentTlf) return;
+    const base = (lastKnownUserSummary && lastKnownUserSummary.telefon === currentTlf)
+      ? lastKnownUserSummary
+      : { telefon: currentTlf, navn: "", type: "", gyldigTil: "", activeBooking: null };
+
+    lastKnownUserSummary = { ...base, ...partial, telefon: currentTlf };
+    localStorage.setItem("olholm_user_summary", JSON.stringify(lastKnownUserSummary));
+    renderTopBanners();
+  }
+
+  function refreshUserTopBanners() {
+    const tlf = cleanPhoneClient(document.getElementById("book-tlf").value);
+    if (tlf) {
+      localStorage.setItem("olholm_tlf", tlf);
+      if (lastKnownUserSummary && lastKnownUserSummary.telefon !== tlf) {
+        lastKnownUserSummary = { telefon: tlf, navn: "", type: "", gyldigTil: "", activeBooking: null };
+        localStorage.setItem("olholm_user_summary", JSON.stringify(lastKnownUserSummary));
+      }
+    }
+    renderTopBanners();
+  }
+
+  function renderTopBanners() {
+    const box = document.getElementById("app-top-banners");
+    if (!box) return;
+
+    const activeTlf = cleanPhoneClient(
+      document.getElementById("mine-tlf")?.value ||
+      document.getElementById("book-tlf")?.value ||
+      localStorage.getItem("olholm_tlf") ||
+      ""
+    );
+
+    if (!activeTlf || !lastKnownUserSummary || lastKnownUserSummary.telefon !== activeTlf) {
+      box.innerHTML = "";
+      return;
+    }
+
+    const now = new Date();
+    let banners = [];
+
+    // 1. Igangværende booking-nedtælling (ingen popups)
+    const ab = lastKnownUserSummary.activeBooking;
+    if (ab && new Date(ab.slutISO) > now) {
+      const diffMins = Math.max(1, Math.ceil((new Date(ab.slutISO) - now) / 60000));
+      const tidTekst = diffMins === 1 ? "om 1 minut" : `om ${diffMins} min.`;
+      banners.push(`
+        <div class="top-banner top-banner-active">
+          <div>🚲 <strong>${escapeHtml(ab.cykelNavn)}</strong> er i gang til kl. ${formatTime24(ab.slutISO)} (udløber ${tidTekst}).</div>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-top:0;" onclick="switchTabByName('mine')">Min kode</button>
+        </div>
+      `);
+    }
+
+    // 2. Årskort-udløb inden for 14 dage (eller udløbet)
+    if (lastKnownUserSummary.type === "Årskort" && lastKnownUserSummary.gyldigTil) {
+      const expDate = new Date(lastKnownUserSummary.gyldigTil + "T23:59:59");
+      const daysLeft = Math.ceil((expDate - now) / 86400000);
+      if (daysLeft <= 14) {
+        const dkDate = formatDateDK(lastKnownUserSummary.gyldigTil);
+        const msg = daysLeft < 0
+          ? `⚠️ Dit årskort udløb d. ${dkDate}. Du betaler nu pr. tur eller kan forny årskortet.`
+          : `⏳ Dit årskort udløber d. ${dkDate} (om ${daysLeft === 0 ? "i dag" : daysLeft + (daysLeft === 1 ? " dag" : " dage")}).`;
+        banners.push(`
+          <div class="top-banner top-banner-warn">
+            <div>${msg}</div>
+          </div>
+        `);
+      }
+    }
+
+    box.innerHTML = banners.join("");
+  }
+
+  // Frivillig .ics kalenderfil med 10 minutters alarm før sluttidspunkt
+  function downloadCalendarInvite(cykelNavn, startISO, slutISO, bookingId) {
+    const toICSDate = (d) => {
+      const dt = new Date(d);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}T${pad(dt.getUTCHours())}${pad(dt.getUTCMinutes())}${pad(dt.getUTCSeconds())}Z`;
+    };
+    const uid = `${bookingId || Date.now()}@olholmby.dk`;
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Oelholmer-cyklen//Booking//DA",
+      "BEGIN:VEVENT",
+      `UID:${uid}`,
+      `DTSTAMP:${toICSDate(new Date())}`,
+      `DTSTART:${toICSDate(startISO)}`,
+      `DTEND:${toICSDate(slutISO)}`,
+      `SUMMARY:🚲 ${cykelNavn} (Ølholmer-cyklen)`,
+      `DESCRIPTION:Husk at aflevere og låse ${cykelNavn} til tiden i Ølholm.${bookingId ? " Booking-ID: " + bookingId : ""}`,
+      "BEGIN:VALARM",
+      "TRIGGER:-PT10M",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:Om 10 minutter skal ${cykelNavn} afleveres og låses`,
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ].join("\r\n");
+
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `olholmer-cyklen-${(bookingId || "tur").toLowerCase()}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function getTodayLocalISO() {
     const now = new Date();
@@ -763,6 +982,7 @@
     if (btnEl) btnEl.classList.add("active");
     if (tabName === "book") populate15MinSelects();
     if (tabName === "onsk") renderActiveWishes();
+    renderTopBanners();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -848,6 +1068,7 @@
 
       renderOverview();
       renderActiveWishes();
+      renderTopBanners();
 
       const now = new Date();
       const updatedEl = document.getElementById("last-updated-txt");
@@ -954,7 +1175,6 @@
       return;
     }
 
-    // Spær fortid i brugerfladen
     const now = new Date();
     if (startObj < now) {
       resBox.innerHTML = `<div class="alert alert-err">Starttidspunktet ligger i fortiden. Vælg et tidspunkt fra nu og frem.</div>`;
@@ -974,6 +1194,26 @@
       return;
     }
 
+    updateStoredUserSummary({
+      telefon: tlf,
+      navn: data.navn || "",
+      type: data.harGyldigtAarskort ? "Årskort" : "Pr. gang",
+      gyldigTil: data.gyldigTil || "",
+      activeBooking: {
+        bookingId: data.bookingId,
+        cykelNavn: data.cykelNavn,
+        startISO,
+        slutISO
+      }
+    });
+
+    const calBtnHtml = `
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;"
+        onclick="downloadCalendarInvite('${escapeJsAttr(data.cykelNavn)}', '${startISO}', '${slutISO}', '${data.bookingId}')">
+        📅 Tilføj påmindelse i kalender (10 min. før)
+      </button>
+    `;
+
     if (data.harGyldigtAarskort) {
       resBox.innerHTML = `
         <div class="code-reveal">
@@ -982,6 +1222,7 @@
           <div style="margin-top:8px;">Låsekode til <strong>${data.cykelNavn}</strong>:</div>
           <div class="code-digits">${data.laasekode}</div>
           <div style="font-size:0.9rem; color:var(--muted);">God tur i og omkring Ølholm! Husk at låse cyklen igen ved aflevering.</div>
+          ${calBtnHtml}
         </div>
       `;
     } else {
@@ -992,7 +1233,7 @@
           <div style="font-size:1.4rem; font-weight:900;">${data.mobilePay}</div>
           <p style="margin:8px 0 4px;">Skriv denne kode i MobilePay-beskeden:</p>
           <div class="mp-ref">${data.bookingId}</div>
-          <button class="btn btn-mp" onclick="unlockAfterPayment('${data.bookingId}', '${tlf}', '${data.cykelNavn}')">
+          <button class="btn btn-mp" onclick="unlockAfterPayment('${data.bookingId}', '${tlf}', '${escapeJsAttr(data.cykelNavn)}', '${startISO}', '${slutISO}')">
             ✅ Jeg har overført via MobilePay – vis låsekode
           </button>
         </div>
@@ -1001,7 +1242,7 @@
     loadStatus();
   }
 
-  async function unlockAfterPayment(bookingId, tlf, cykelNavn) {
+  async function unlockAfterPayment(bookingId, tlf, cykelNavn, startISO, slutISO) {
     const gate = document.getElementById("mp-gate-" + bookingId);
     gate.innerHTML = `<div class="spinner">Henter låsekode...</div>`;
     const res = await apiCall({ action: "confirmPayment", bookingId, telefon: tlf });
@@ -1009,12 +1250,20 @@
       gate.innerHTML = `<div class="alert alert-err">${res.error}</div>`;
       return;
     }
+    const calBtnHtml = (startISO && slutISO) ? `
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;"
+        onclick="downloadCalendarInvite('${escapeJsAttr(cykelNavn)}', '${startISO}', '${slutISO}', '${bookingId}')">
+        📅 Tilføj påmindelse i kalender (10 min. før)
+      </button>
+    ` : "";
+
     gate.outerHTML = `
       <div class="code-reveal">
         <div style="font-weight:800; color:var(--ok-txt);">✅ Tak for betalingen!</div>
         <div style="margin-top:6px;">Låsekode til <strong>${cykelNavn}</strong>:</div>
         <div class="code-digits">${res.laasekode}</div>
         <div style="font-size:0.9rem; color:var(--muted);">God tur! Under <em>Min kode</em> kan du aflevere cyklen før tid, hvis du kommer tidligere hjem.</div>
+        ${calBtnHtml}
       </div>
     `;
   }
@@ -1031,6 +1280,21 @@
       out.innerHTML = `<div class="alert alert-err">${data.error}</div>`;
       return;
     }
+
+    const now = new Date();
+    const currentActive = (data.bookinger || []).find(b => new Date(b.startISO) <= now && new Date(b.slutISO) > now) || null;
+    updateStoredUserSummary({
+      telefon: tlf,
+      navn: data.navn || "",
+      type: data.type || "",
+      gyldigTil: data.gyldigTil || "",
+      activeBooking: currentActive ? {
+        bookingId: currentActive.bookingId,
+        cykelNavn: currentActive.cykelNavn,
+        startISO: currentActive.startISO,
+        slutISO: currentActive.slutISO
+      } : null
+    });
 
     let headerInfo = `<p><strong>Hej ${data.navn}!</strong> (${data.type}${data.gyldigTil ? " · gyldig til " + formatDateDK(data.gyldigTil) : ""})</p>`;
 
@@ -1060,6 +1324,10 @@
           </div>
         ` : ""}
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+          <button type="button" class="btn btn-outline btn-sm"
+            onclick="downloadCalendarInvite('${escapeJsAttr(b.cykelNavn)}', '${b.startISO}', '${b.slutISO}', '${b.bookingId}')">
+            📅 Tilføj til kalender
+          </button>
           ${b.erIgang ? `
             <button class="btn btn-primary btn-sm" onclick="finishBooking('${b.bookingId}', 'returnEarly')">
               ✅ Jeg har stillet cyklen tilbage nu (frigiv)
@@ -1085,6 +1353,9 @@
     if (!confirm(msg)) return;
     const tlf = document.getElementById("mine-tlf").value.trim();
     await apiCall({ action: "cancelBooking", telefon: tlf, bookingId, mode });
+    if (mode === "returnEarly" || mode === "cancel") {
+      updateStoredUserSummary({ activeBooking: null });
+    }
     fetchMyBookings();
     loadStatus();
   }
@@ -1214,125 +1485,201 @@
       </div>
     `;
 
-    // A. Nye anmodninger om adgang (ALTID ØVERST)
-    html += `<div class="card" style="background:${afventende.length > 0 ? "#FFFBEB" : "#F8FAF8"}; border-color:${afventende.length > 0 ? "#F59E0B" : "var(--border)"};">
-      <h3 style="margin-top:0; color:${afventende.length > 0 ? "#B45309" : "var(--primary)"};">
-        🔔 Nye anmodninger om adgang (${afventende.length})
-      </h3>`;
-    if (afventende.length === 0) {
-      html += `<p style="color:var(--muted); margin:0;">Ingen afventende anmodninger lige nu.</p>`;
-    } else {
-      html += afventende.map(u => `
-        <div class="booking-item">
-          <div>
-            <strong>${u.navn}</strong> (${u.telefon})<br/>
-            <span style="font-size:0.9rem;">Ønsker: <strong>${u.type}</strong></span>
+    const renderMobilePayCard = (allowApprove) => {
+      let cHtml = `<div class="card" style="background:${uafstemte.length > 0 ? "#EEF2FF" : "#F8FAF8"}; border-color:${uafstemte.length > 0 ? "#818CF8" : "var(--border)"};">
+        <h3 style="margin-top:0; color:${uafstemte.length > 0 ? "#3730A3" : "var(--primary)"};">
+          💳 MobilePay-tjek (${uafstemte.length} uafstemte)${!allowApprove ? " · Indblik" : ""}
+        </h3>`;
+      if (!allowApprove) {
+        cHtml += `<p style="font-size:0.86rem; color:var(--muted); margin-top:0;">Indblik for systembygger – afstemning håndteres af tovholder.</p>`;
+      }
+      if (uafstemte.length === 0) {
+        cHtml += `<p style="color:var(--muted); margin:0;">Alle enkeltture er afstemt!</p>`;
+      } else {
+        cHtml += uafstemte.map(b => `
+          <div class="booking-item">
+            <div>
+              <strong>${b.BookingID}</strong> · ${b.Navn} (${b.Telefon}) · ${b.Beloeb} kr.<br/>
+              <span style="font-size:0.85rem; color:var(--muted);">Status: ${b.BrugerBekraeftet}</span>
+            </div>
+            ${allowApprove
+              ? `<button class="btn btn-primary btn-sm" onclick="approvePayment('${b.BookingID}')">Set i MobilePay ✓</button>`
+              : `<span class="badge badge-wait">Afventer tovholder</span>`
+            }
           </div>
-          <div style="display:flex; gap:6px;">
-            <button class="btn btn-primary btn-sm" onclick="approveUser('${u.telefon}', '${u.navn.replace(/'/g, "")}', '${u.type}')">✅ Godkend</button>
-            <button class="btn btn-danger btn-sm" onclick="removeUser('${u.telefon}')">Afvis</button>
-          </div>
-        </div>
-      `).join("");
-    }
-    html += `</div>`;
+        `).join("");
+      }
+      cHtml += `</div>`;
+      return cHtml;
+    };
 
-    // B. KUN MASTER (DIG): Ønske-kasser (Nye vs. Læste -> Udført/Slet) + Tovholder-koder
     if (data.isMaster) {
+      // MASTER (DIG): Ønskeboks & Tovholder-koder øverst + MobilePay som læse-indblik
       const nyeOnsker = (data.onsker || []).filter(o => o.status !== "Læst");
       const laesteOnsker = (data.onsker || []).filter(o => o.status === "Læst");
+      const totalOnsker = nyeOnsker.length + laesteOnsker.length;
 
       html += `
         <div class="card" style="background:#FFFDF5; border-color:#EAB308;">
-          <h3 style="margin-top:0; color:#854D0E;">💡 Ønskeboks (Master-oversigt)</h3>
+          <h3 style="margin-top:0; color:#854D0E;">💡 Ønskeboks – Master (${totalOnsker} aktive)</h3>
           <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
             Markér ønsker som læst for at gennemgå dem, og slet/marker udført først når opgaven er løst.
           </p>
 
-          <div class="row-2" style="grid-template-columns:1fr;">
-            <div style="background:#FFFFFF; border:1px solid #FDE68A; border-radius:10px; padding:12px;">
-              <strong style="color:#92400E;">📥 Nye / Ulæste ønsker (${nyeOnsker.length})</strong>
-              ${nyeOnsker.length === 0
-                ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen ulæste ønsker.</p>`
-                : nyeOnsker.map(o => `
-                  <div class="booking-item">
-                    <div>
-                      <strong>${escapeHtml(o.oenske)}</strong><br/>
-                      <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)} · ${formatDateDK(o.dato)}</span>
-                    </div>
-                    <div style="display:flex; gap:6px;">
-                      <button class="btn btn-primary btn-sm" onclick="markWishRead('${o.id}')">Markér som læst</button>
-                      <button class="btn btn-danger btn-sm" onclick="completeWish('${o.id}')">Udført & slet</button>
-                    </div>
+          <div style="background:#FFFFFF; border:1px solid #FDE68A; border-radius:10px; padding:12px;">
+            <strong style="color:#92400E;">📥 Nye / Ulæste ønsker (${nyeOnsker.length})</strong>
+            ${nyeOnsker.length === 0
+              ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen ulæste ønsker.</p>`
+              : nyeOnsker.map(o => `
+                <div class="booking-item">
+                  <div>
+                    <strong>${escapeHtml(o.oenske)}</strong><br/>
+                    <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)} · ${formatDateDK(o.dato)}</span>
                   </div>
-                `).join("")
-              }
-            </div>
-
-            <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:10px; padding:12px; margin-top:8px;">
-              <strong style="color:#166534;">📖 Læste ønsker – afventer udførelse (${laesteOnsker.length})</strong>
-              ${laesteOnsker.length === 0
-                ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen læste ønsker på venteliste.</p>`
-                : laesteOnsker.map(o => `
-                  <div class="booking-item">
-                    <div>
-                      <strong>${escapeHtml(o.oenske)}</strong><br/>
-                      <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)}${o.laestDato ? " · Læst " + formatDateDK(o.laestDato) : ""}</span>
-                    </div>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn btn-primary btn-sm" onclick="markWishRead('${o.id}')">Markér som læst</button>
                     <button class="btn btn-danger btn-sm" onclick="completeWish('${o.id}')">Udført & slet</button>
                   </div>
-                `).join("")
-              }
-            </div>
+                </div>
+              `).join("")
+            }
+          </div>
+
+          <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:10px; padding:12px; margin-top:8px;">
+            <strong style="color:#166534;">📖 Læste ønsker – afventer udførelse (${laesteOnsker.length})</strong>
+            ${laesteOnsker.length === 0
+              ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen læste ønsker på venteliste.</p>`
+              : laesteOnsker.map(o => `
+                <div class="booking-item">
+                  <div>
+                    <strong>${escapeHtml(o.oenske)}</strong><br/>
+                    <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)}${o.laestDato ? " · Læst " + formatDateDK(o.laestDato) : ""}</span>
+                  </div>
+                  <button class="btn btn-danger btn-sm" onclick="completeWish('${o.id}')">Udført & slet</button>
+                </div>
+              `).join("")
+            }
           </div>
         </div>
       `;
 
       html += `
-        <div class="card" style="background:#F0F9FF; border-color:#38BDF8;">
-          <h3 style="margin-top:0; color:#0369A1;">🛡️ Master-kontrol: Tovholder-koder</h3>
-          <p style="font-size:0.9rem; color:var(--muted); margin-top:0;">Her kan du oprette, rette eller slette personlige koder til tovholderne, hvis de glemmer deres kode.</p>
-          <input type="hidden" id="tov-edit-id" value="" />
-          <div class="row-2">
-            <input type="text" id="tov-navn" placeholder="Tovholder navn (f.eks. Karen)" />
-            <input type="text" maxlength="8" id="tov-pin" placeholder="Kode (mindst 4 cifre)" />
+        <details class="admin-box" style="background:#F0F9FF; border-color:#38BDF8;">
+          <summary style="color:#0369A1;">🛡️ Master-kontrol: Tovholder-koder (${data.tovholdere.length})</summary>
+          <div class="admin-box-body">
+            <p style="font-size:0.9rem; color:var(--muted); margin-top:8px;">Opret, ret eller slet personlige koder til tovholderne.</p>
+            <input type="hidden" id="tov-edit-id" value="" />
+            <div class="row-2">
+              <input type="text" id="tov-navn" placeholder="Tovholder navn (f.eks. Karen)" />
+              <input type="text" maxlength="8" id="tov-pin" placeholder="Kode (mindst 4 cifre)" />
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveTovholder()">Gem tovholder-kode</button>
+            <div style="margin-top:12px;">
+              ${data.tovholdere.map(t => `
+                <div class="booking-item">
+                  <span><strong>${t.navn}</strong> · Kode: <code>${t.pin}</code></span>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn btn-outline btn-sm" onclick="editTovholder('${t.id}', '${t.navn.replace(/'/g, "")}', '${t.pin}')">Ret</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteTovholder('${t.id}')">Slet</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="saveTovholder()">Gem tovholder-kode</button>
-          <div style="margin-top:12px;">
-            ${data.tovholdere.map(t => `
+        </details>
+      `;
+
+      html += renderMobilePayCard(false);
+    } else {
+      // TOVHOLDER (DAGLIG DRIFT): Anmodninger, MobilePay-afstemning og Fejlmeldinger øverst
+      html += `<div class="card" style="background:${afventende.length > 0 ? "#FFFBEB" : "#F8FAF8"}; border-color:${afventende.length > 0 ? "#F59E0B" : "var(--border)"};">
+        <h3 style="margin-top:0; color:${afventende.length > 0 ? "#B45309" : "var(--primary)"};">
+          🔔 Nye anmodninger om adgang (${afventende.length})
+        </h3>`;
+      if (afventende.length === 0) {
+        html += `<p style="color:var(--muted); margin:0;">Ingen afventende anmodninger lige nu.</p>`;
+      } else {
+        html += afventende.map(u => `
+          <div class="booking-item">
+            <div>
+              <strong>${u.navn}</strong> (${u.telefon})<br/>
+              <span style="font-size:0.9rem;">Ønsker: <strong>${u.type}</strong></span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-primary btn-sm" onclick="approveUser('${u.telefon}', '${u.navn.replace(/'/g, "")}', '${u.type}')">✅ Godkend</button>
+              <button class="btn btn-danger btn-sm" onclick="removeUser('${u.telefon}')">Afvis</button>
+            </div>
+          </div>
+        `).join("");
+      }
+      html += `</div>`;
+
+      html += renderMobilePayCard(true);
+
+      html += `<div class="card" style="background:${data.fejl.length > 0 ? "#FEF2F2" : "#F8FAF8"}; border-color:${data.fejl.length > 0 ? "#F87171" : "var(--border)"};">
+        <h3 style="margin-top:0; color:${data.fejl.length > 0 ? "var(--err-txt)" : "var(--primary)"};">
+          🔧 Åbne fejlmeldinger (${data.fejl.length})
+        </h3>`;
+      if (data.fejl.length === 0) {
+        html += `<p style="color:var(--muted); margin:0;">Ingen åbne fejlmeldinger.</p>`;
+      } else {
+        html += data.fejl.map(f => `
+          <div class="booking-item">
+            <div>
+              <strong>${f.CykelNavn}: ${f.Kategori}</strong> (${formatDateShort(f.Dato)})<br/>
+              <span>${f.Beskrivelse || "Ingen note"} – Meldt af: ${f.MeldtAf}</span>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="resolveFault('${f.FejlID}')">Marker løst</button>
+          </div>
+        `).join("");
+      }
+      html += `</div>`;
+    }
+
+    // ==================== SAMMENKLAPPELIGE OPSÆTNINGSBOKSE ====================
+
+    const defaultNextYear = new Date().getFullYear() + "-12-31";
+    html += `
+      <details class="admin-box">
+        <summary>👥 Borgere & Medlemmer (${aktive.length} godkendte)</summary>
+        <div class="admin-box-body">
+          <div style="margin-top:8px; margin-bottom:12px;">
+            <strong>Opret eller opdater borger direkte (f.eks. hjælp ved opkald)</strong>
+            <div class="row-2">
+              <input type="text" id="new-user-navn" placeholder="Navn (f.eks. Gerda)" />
+              <input type="tel" id="new-user-tlf" placeholder="Mobil (8 cifre)" />
+            </div>
+            <div class="row-2" style="margin-top:8px;">
+              <select id="new-user-type">
+                <option value="Pr. gang">Pr. gang</option>
+                <option value="Årskort">Årskort</option>
+              </select>
+              <input type="date" id="new-user-gyldig" value="${defaultNextYear}" />
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveUserManual()">Gem / opret borger</button>
+          </div>
+          <div style="max-height:240px; overflow-y:auto; background:#FFFFFF; border:1px solid var(--border); border-radius:10px; padding:8px;">
+            ${aktive.map(u => `
               <div class="booking-item">
-                <span><strong>${t.navn}</strong> · Kode: <code>${t.pin}</code></span>
+                <div>
+                  <strong>${u.navn}</strong> (${u.telefon})<br/>
+                  <span style="font-size:0.85rem; color:var(--muted);">${u.type}${u.gyldigTil ? " · til " + formatDateDK(u.gyldigTil) : ""}</span>
+                </div>
                 <div style="display:flex; gap:6px;">
-                  <button class="btn btn-outline btn-sm" onclick="editTovholder('${t.id}', '${t.navn.replace(/'/g, "")}', '${t.pin}')">Ret</button>
-                  <button class="btn btn-danger btn-sm" onclick="deleteTovholder('${t.id}')">Slet</button>
+                  <button class="btn btn-outline btn-sm" onclick="fillUserEdit('${u.telefon}', '${u.navn.replace(/'/g, "")}', '${u.type}', '${u.gyldigTil}')">Ret</button>
+                  <button class="btn btn-danger btn-sm" onclick="removeUser('${u.telefon}')">Fjern</button>
                 </div>
               </div>
             `).join("")}
           </div>
         </div>
-      `;
-    }
-
-    // C. Vinterhi / Sæsonstyring
-    const cfg = data.config || {};
-    html += `
-      <h3>1. Vinterhi & Sæson</h3>
-      <div class="card" style="background:#F8FAF8;">
-        <div class="checkbox-row" style="margin-top:0;">
-          <input type="checkbox" id="adm-winter" ${(cfg.VinterhiAktiv || "Nej") === "Ja" ? "checked" : ""} />
-          <label for="adm-winter" style="margin:0;">❄️ Sæt cyklerne i vinterhi (låser for nye bookinger)</label>
-        </div>
-        <label>Forventet returdato (vises på forsiden)</label>
-        <input type="date" id="adm-winter-date" value="${cfg.VinterhiReturDato || ""}" />
-        <button class="btn btn-primary btn-sm" onclick="saveConfig()">Gem vinterhi / indstillinger</button>
-      </div>
+      </details>
     `;
 
-    // D. Cykler, Låsekoder & Tilføj/Fjern cykel
-    html += `<h3>2. Cykler & 4-cifrede låsekoder (${data.cykler.length})</h3>`;
+    let cyclesInner = "";
     data.cykler.forEach(c => {
-      html += `
-        <div class="card" style="background:#F8FAF8;">
+      cyclesInner += `
+        <div class="card" style="background:#FFFFFF; margin-top:10px; margin-bottom:10px;">
           <div class="row-2">
             <div>
               <label style="margin-top:0;">Cykelnavn</label>
@@ -1357,9 +1704,8 @@
         </div>
       `;
     });
-
-    html += `
-      <div class="card" style="background:#F0FDF4; border-style:dashed;">
+    cyclesInner += `
+      <div class="card" style="background:#F0FDF4; border-style:dashed; margin-bottom:0;">
         <strong>+ Tilføj en ny cykel (f.eks. Ølholm ${data.cykler.length + 1})</strong>
         <div class="row-2">
           <input type="text" id="new-cycle-navn" placeholder="Navn (f.eks. Ølholm ${data.cykler.length + 1})" />
@@ -1369,105 +1715,66 @@
         <button class="btn btn-primary btn-sm" onclick="addCycle()">+ Opret cykel</button>
       </div>
     `;
-
-    // E. Priser & MobilePay
     html += `
-      <h3>3. Priser & MobilePay</h3>
-      <div class="card" style="background:#F8FAF8;">
-        <label style="margin-top:0;">MobilePay-nummer</label>
-        <input type="text" id="adm-mp" value="${cfg.MobilePay || ""}" />
-        <div class="row-2">
-          <div>
-            <label>Pris pr. tur (kr.)</label>
-            <input type="number" id="adm-pgang" value="${cfg.PrisPrGang || 25}" />
-          </div>
-          <div>
-            <label>Pris årskort (kr.)</label>
-            <input type="number" id="adm-paar" value="${cfg.PrisAarskort || 150}" />
-          </div>
-        </div>
-        <div class="checkbox-row">
-          <input type="checkbox" id="adm-openreq" ${(cfg.AabenForAnmodninger || "Ja") === "Ja" ? "checked" : ""} />
-          <label for="adm-openreq" style="margin:0;">Tillad at nye borgere selv kan anmode om adgang</label>
-        </div>
-        <button class="btn btn-primary btn-sm" onclick="saveConfig()">Gem priser & indstillinger</button>
-      </div>
+      <details class="admin-box">
+        <summary>🚲 Cykler & 4-cifrede låsekoder (${data.cykler.length})</summary>
+        <div class="admin-box-body">${cyclesInner}</div>
+      </details>
     `;
 
-    // F. Opret / rediger borger manuelt (f.eks. Gerda)
-    const defaultNextYear = new Date().getFullYear() + "-12-31";
+    const cfg = data.config || {};
     html += `
-      <h3>4. Borgere (${aktive.length} godkendte)</h3>
-      <div class="card" style="background:#F8FAF8;">
-        <strong>Opret eller opdater borger direkte (f.eks. hjælp ved opkald)</strong>
-        <div class="row-2">
-          <input type="text" id="new-user-navn" placeholder="Navn (f.eks. Gerda)" />
-          <input type="tel" id="new-user-tlf" placeholder="Mobil (8 cifre)" />
+      <details class="admin-box">
+        <summary>❄️ Vinterhi & Sæson (${(cfg.VinterhiAktiv || "Nej") === "Ja" ? "Aktiv" : "Kører normalt"})</summary>
+        <div class="admin-box-body">
+          <div class="checkbox-row" style="margin-top:10px; background:#FFFFFF;">
+            <input type="checkbox" id="adm-winter" ${(cfg.VinterhiAktiv || "Nej") === "Ja" ? "checked" : ""} />
+            <label for="adm-winter" style="margin:0;">❄️ Sæt cyklerne i vinterhi (låser for nye bookinger)</label>
+          </div>
+          <label>Forventet returdato (vises på forsiden)</label>
+          <input type="date" id="adm-winter-date" value="${cfg.VinterhiReturDato || ""}" />
+          <button class="btn btn-primary btn-sm" onclick="saveConfig()">Gem vinterhi / indstillinger</button>
         </div>
-        <div class="row-2" style="margin-top:8px;">
-          <select id="new-user-type">
-            <option value="Pr. gang">Pr. gang</option>
-            <option value="Årskort">Årskort</option>
-          </select>
-          <input type="date" id="new-user-gyldig" value="${defaultNextYear}" />
-        </div>
-        <button class="btn btn-primary btn-sm" onclick="saveUserManual()">Gem / opret borger</button>
-      </div>
-      <div style="max-height:240px; overflow-y:auto; border:1px solid var(--border); border-radius:10px; padding:8px;">
-        ${aktive.map(u => `
-          <div class="booking-item">
+      </details>
+    `;
+
+    html += `
+      <details class="admin-box">
+        <summary>💰 Priser & MobilePay (${cfg.PrisPrGang || 25} kr. / ${cfg.PrisAarskort || 150} kr.)</summary>
+        <div class="admin-box-body">
+          <label style="margin-top:10px;">MobilePay-nummer</label>
+          <input type="text" id="adm-mp" value="${cfg.MobilePay || ""}" />
+          <div class="row-2">
             <div>
-              <strong>${u.navn}</strong> (${u.telefon})<br/>
-              <span style="font-size:0.85rem; color:var(--muted);">${u.type}${u.gyldigTil ? " · til " + formatDateDK(u.gyldigTil) : ""}</span>
+              <label>Pris pr. tur (kr.)</label>
+              <input type="number" id="adm-pgang" value="${cfg.PrisPrGang || 25}" />
             </div>
-            <div style="display:flex; gap:6px;">
-              <button class="btn btn-outline btn-sm" onclick="fillUserEdit('${u.telefon}', '${u.navn.replace(/'/g, "")}', '${u.type}', '${u.gyldigTil}')">Ret</button>
-              <button class="btn btn-danger btn-sm" onclick="removeUser('${u.telefon}')">Fjern</button>
+            <div>
+              <label>Pris årskort (kr.)</label>
+              <input type="number" id="adm-paar" value="${cfg.PrisAarskort || 150}" />
             </div>
           </div>
-        `).join("")}
-      </div>
+          <div class="checkbox-row" style="background:#FFFFFF;">
+            <input type="checkbox" id="adm-openreq" ${(cfg.AabenForAnmodninger || "Ja") === "Ja" ? "checked" : ""} />
+            <label for="adm-openreq" style="margin:0;">Tillad at nye borgere selv kan anmode om adgang</label>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveConfig()">Gem priser & indstillinger</button>
+        </div>
+      </details>
     `;
 
-    // G. Kasserer-afstemning
-    html += `<h3>5. MobilePay-tjek (Enkeltture til afstemning: ${uafstemte.length})</h3>`;
-    if (uafstemte.length === 0) {
-      html += `<p style="color:var(--muted);">Alle enkeltture er afstemt!</p>`;
-    } else {
-      html += uafstemte.map(b => `
-        <div class="booking-item">
-          <div>
-            <strong>${b.BookingID}</strong> · ${b.Navn} (${b.Telefon}) · ${b.Beloeb} kr.<br/>
-            <span style="font-size:0.85rem; color:var(--muted);">Status: ${b.BrugerBekraeftet}</span>
-          </div>
-          <button class="btn btn-primary btn-sm" onclick="approvePayment('${b.BookingID}')">Set i MobilePay ✓</button>
+    html += `
+      <details class="admin-box">
+        <summary>📜 Seneste booking-log (sidste 20)</summary>
+        <div class="admin-box-body" style="max-height:260px; overflow-y:auto;">
+          ${data.bookinger.slice(0, 20).map(b => `
+            <div style="font-size:0.88rem; padding:6px 0; border-bottom:1px solid #E5ECE5;">
+              <strong>${b.CykelNavn}</strong> · ${b.Navn} (${b.Telefon}) · ${formatDateShort(b.StartISO)} ${formatTime24(b.StartISO)}–${formatDateShort(b.SlutISO)} ${formatTime24(b.SlutISO)} [${b.Status} / ${b.BetalingsType}]
+            </div>
+          `).join("")}
         </div>
-      `).join("");
-    }
-
-    // H. Åbne fejlmeldinger
-    html += `<h3>6. Åbne fejlmeldinger (${data.fejl.length})</h3>`;
-    if (data.fejl.length === 0) {
-      html += `<p style="color:var(--muted);">Ingen åbne fejlmeldinger.</p>`;
-    } else {
-      html += data.fejl.map(f => `
-        <div class="booking-item">
-          <div>
-            <strong>${f.CykelNavn}: ${f.Kategori}</strong> (${formatDateShort(f.Dato)})<br/>
-            <span>${f.Beskrivelse || "Ingen note"} – Meldt af: ${f.MeldtAf}</span>
-          </div>
-          <button class="btn btn-outline btn-sm" onclick="resolveFault('${f.FejlID}')">Marker løst</button>
-        </div>
-      `).join("");
-    }
-
-    // I. Bookinglog
-    html += `<h3>7. Seneste booking-log</h3>`;
-    html += data.bookinger.slice(0, 20).map(b => `
-      <div style="font-size:0.88rem; padding:6px 0; border-bottom:1px solid #EEE;">
-        <strong>${b.CykelNavn}</strong> · ${b.Navn} (${b.Telefon}) · ${formatDateShort(b.StartISO)} ${formatTime24(b.StartISO)}–${formatDateShort(b.SlutISO)} ${formatTime24(b.SlutISO)} [${b.Status} / ${b.BetalingsType}]
-      </div>
-    `).join("");
+      </details>
+    `;
 
     panel.innerHTML = html;
   }
@@ -1594,6 +1901,10 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function escapeJsAttr(str) {
+    return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   }
 
   // 100% dansk 24-timers formatering (aldrig AM/PM)
