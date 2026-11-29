@@ -62,9 +62,7 @@
       padding: 16px;
     }
 
-    #app-top-banners {
-      margin-bottom: 12px;
-    }
+    #app-top-banners { margin-bottom: 12px; }
     .top-banner {
       border-radius: var(--radius);
       padding: 12px 15px;
@@ -153,17 +151,13 @@
       align-items: center;
       user-select: none;
     }
-    details.admin-box > summary::-webkit-details-marker {
-      display: none;
-    }
+    details.admin-box > summary::-webkit-details-marker { display: none; }
     details.admin-box > summary::after {
       content: "▾";
       font-size: 1.15rem;
       transition: transform 0.15s ease;
     }
-    details.admin-box[open] > summary::after {
-      transform: rotate(180deg);
-    }
+    details.admin-box[open] > summary::after { transform: rotate(180deg); }
     details.admin-box > .admin-box-body {
       padding: 4px 16px 16px;
       border-top: 1px solid #E2EAE2;
@@ -278,9 +272,7 @@
       gap: 10px;
       align-items: end;
     }
-    .datetime-row > div {
-      min-width: 0;
-    }
+    .datetime-row > div { min-width: 0; }
     @media (max-width: 480px) {
       .datetime-row {
         grid-template-columns: minmax(0, 1fr);
@@ -298,9 +290,7 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 10px;
     }
-    .row-2 > * {
-      min-width: 0;
-    }
+    .row-2 > * { min-width: 0; }
 
     .btn {
       display: inline-block;
@@ -700,9 +690,7 @@
 
     const savedSummary = localStorage.getItem("olholm_user_summary");
     if (savedSummary) {
-      try {
-        lastKnownUserSummary = JSON.parse(savedSummary);
-      } catch (e) {}
+      try { lastKnownUserSummary = JSON.parse(savedSummary); } catch (e) {}
     }
 
     renderTopBanners();
@@ -770,3 +758,1206 @@
       banners.push(`
         <div class="top-banner top-banner-active">
           <div>🚲 <strong>${escapeHtml(ab.cykelNavn)}</strong> er i gang til kl. ${formatTime24(ab.slutISO)} (udløber ${tidTekst}).</div>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-top:0;" onclick="switchTabByName('mine')">Min kode</button>
+        </div>
+      `);
+    }
+
+    if (lastKnownUserSummary.type === "Årskort" && lastKnownUserSummary.gyldigTil) {
+      const expDate = new Date(lastKnownUserSummary.gyldigTil + "T23:59:59");
+      const daysLeft = Math.ceil((expDate - now) / 86400000);
+      if (daysLeft <= 14) {
+        const dkDate = formatDateDK(lastKnownUserSummary.gyldigTil);
+        const msg = daysLeft < 0
+          ? `⚠️ Dit årskort udløb d. ${dkDate}. Du betaler nu pr. tur eller kan forny årskortet.`
+          : `⏳ Dit årskort udløber d. ${dkDate} (om ${daysLeft === 0 ? "i dag" : daysLeft + (daysLeft === 1 ? " dag" : " dage")}).`;
+        banners.push(`<div class="top-banner top-banner-warn"><div>${msg}</div></div>`);
+      }
+    }
+
+    box.innerHTML = banners.join("");
+  }
+
+  function downloadCalendarInvite(cykelNavn, startISO, slutISO, bookingId) {
+    const toICSDate = (d) => {
+      const dt = new Date(d);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}T${pad(dt.getUTCHours())}${pad(dt.getUTCMinutes())}${pad(dt.getUTCSeconds())}Z`;
+    };
+    const uid = `${bookingId || Date.now()}@olholmby.dk`;
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Oelholmer-cyklen//Booking//DA",
+      "BEGIN:VEVENT",
+      `UID:${uid}`,
+      `DTSTAMP:${toICSDate(new Date())}`,
+      `DTSTART:${toICSDate(startISO)}`,
+      `DTEND:${toICSDate(slutISO)}`,
+      `SUMMARY:🚲 ${cykelNavn} (Ølholmer-cyklen)`,
+      `DESCRIPTION:Husk at aflevere og låse ${cykelNavn} til tiden i Ølholm.${bookingId ? " Booking-ID: " + bookingId : ""}`,
+      "BEGIN:VALARM",
+      "TRIGGER:-PT10M",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:Om 10 minutter skal ${cykelNavn} afleveres og låses`,
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ].join("\r\n");
+
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `olholmer-cyklen-${(bookingId || "tur").toLowerCase()}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function toLocalISOFromDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function getTodayLocalISO() {
+    return toLocalISOFromDate(new Date());
+  }
+
+  function getNext15MinSlot(refDate) {
+    const dt = refDate ? new Date(refDate) : new Date();
+    const totalMinutes = dt.getHours() * 60 + dt.getMinutes();
+    const roundedUp = Math.ceil(totalMinutes / 15) * 15;
+    if (roundedUp >= 24 * 60) {
+      const nextD = new Date(dt);
+      nextD.setDate(nextD.getDate() + 1);
+      return { dateISO: toLocalISOFromDate(nextD), minutesFromMidnight: 0 };
+    }
+    return { dateISO: toLocalISOFromDate(dt), minutesFromMidnight: roundedUp };
+  }
+
+  function minutesToHHMM(mins) {
+    const h = String(Math.floor(mins / 60)).padStart(2, "0");
+    const m = String(mins % 60).padStart(2, "0");
+    return `${h}:${m}`;
+  }
+
+  function getActiveBookingForCycle(cykelId) {
+    const nu = new Date();
+    return (cachedStatus.bookinger || []).find(b =>
+      Number(b.cykelId) === Number(cykelId) &&
+      new Date(b.startISO) <= nu &&
+      new Date(b.slutISO) > nu
+    ) || null;
+  }
+
+  function initDateAndTimeInputs() {
+    const today = getTodayLocalISO();
+    const startDatoEl = document.getElementById("book-start-dato");
+    const slutDatoEl = document.getElementById("book-slut-dato");
+    startDatoEl.min = today;
+    slutDatoEl.min = today;
+    startDatoEl.value = today;
+    slutDatoEl.value = today;
+    populate15MinSelects();
+  }
+
+  function onCycleSelectionChange() {
+    const cykelId = Number(document.getElementById("book-cykel").value);
+    const activeBooking = getActiveBookingForCycle(cykelId);
+    currentActiveBookingForSelectedCycle = activeBooking;
+
+    const startDatoEl = document.getElementById("book-start-dato");
+    const slutDatoEl = document.getElementById("book-slut-dato");
+    const noticeEl = document.getElementById("active-lock-notice");
+    const today = getTodayLocalISO();
+
+    if (activeBooking) {
+      const endSlot = getNext15MinSlot(activeBooking.slutISO);
+      startDatoEl.min = today;
+      startDatoEl.value = endSlot.dateISO;
+      slutDatoEl.min = endSlot.dateISO;
+      slutDatoEl.value = endSlot.dateISO;
+
+      noticeEl.innerHTML = `
+        <div class="alert alert-ok" style="background:#FEF7E0; color:#8A5300; border-color:#F6D58E;">
+          ⏱️ <strong>${escapeHtml(activeBooking.cykelNavn)}</strong> er optaget til kl. <strong>${formatTime24(activeBooking.slutISO)}</strong>. Starttidspunktet er sat til <strong>kl. ${minutesToHHMM(endSlot.minutesFromMidnight)}</strong>${endSlot.dateISO !== today ? " (" + formatDateDK(endSlot.dateISO) + ")" : ""}, så du ikke booker ind i den aktive tur.
+        </div>
+      `;
+      populate15MinSelects(endSlot.dateISO, endSlot.minutesFromMidnight);
+    } else {
+      noticeEl.innerHTML = "";
+      startDatoEl.min = today;
+      startDatoEl.value = today;
+      slutDatoEl.min = today;
+      slutDatoEl.value = today;
+      populate15MinSelects();
+    }
+  }
+
+  function populate15MinSelects(forcedDateISO, forcedMinMins) {
+    const startSel = document.getElementById("book-start-tid");
+    const slutSel = document.getElementById("book-slut-tid");
+    const startDato = document.getElementById("book-start-dato").value;
+    const today = getTodayLocalISO();
+
+    const allSlots = [];
+    for (let m = 0; m < 24 * 60; m += 15) allSlots.push(m);
+
+    let minAllowedStartMins = 0;
+    const nowSlot = getNext15MinSlot();
+
+    if (forcedDateISO && startDato === forcedDateISO && typeof forcedMinMins === "number") {
+      minAllowedStartMins = forcedMinMins;
+    } else if (startDato === today) {
+      minAllowedStartMins = (nowSlot.dateISO === today) ? nowSlot.minutesFromMidnight : 24 * 60;
+    }
+
+    if (currentActiveBookingForSelectedCycle) {
+      const activeEndSlot = getNext15MinSlot(currentActiveBookingForSelectedCycle.slutISO);
+      if (startDato === activeEndSlot.dateISO) {
+        minAllowedStartMins = Math.max(minAllowedStartMins, activeEndSlot.minutesFromMidnight);
+      } else if (startDato < activeEndSlot.dateISO) {
+        minAllowedStartMins = 24 * 60;
+      }
+    }
+
+    const availableStartSlots = allSlots.filter(m => m >= minAllowedStartMins);
+    const slotsToRender = availableStartSlots.length > 0 ? availableStartSlots : allSlots;
+
+    startSel.innerHTML = slotsToRender
+      .map(m => `<option value="${minutesToHHMM(m)}">Kl. ${minutesToHHMM(m)}</option>`)
+      .join("");
+
+    slutSel.innerHTML = allSlots
+      .map(m => `<option value="${minutesToHHMM(m)}">Kl. ${minutesToHHMM(m)}</option>`)
+      .join("");
+
+    const defaultStartMins = slotsToRender[0];
+    startSel.value = minutesToHHMM(defaultStartMins);
+    setDefaultEndFromStart(defaultStartMins);
+  }
+
+  function setDefaultEndFromStart(startMins) {
+    const slutSel = document.getElementById("book-slut-tid");
+    const slutDatoEl = document.getElementById("book-slut-dato");
+    const startDato = document.getElementById("book-start-dato").value;
+    const endMins = startMins + 60;
+
+    if (endMins < 24 * 60) {
+      slutSel.value = minutesToHHMM(endMins);
+      if (slutDatoEl.value < startDato) slutDatoEl.value = startDato;
+    } else {
+      slutSel.value = minutesToHHMM(endMins % (24 * 60));
+      const d = new Date(startDato + "T12:00:00");
+      d.setDate(d.getDate() + 1);
+      const nextISO = toLocalISOFromDate(d);
+      if (slutDatoEl.min && slutDatoEl.min > nextISO) slutDatoEl.min = nextISO;
+      slutDatoEl.value = nextISO;
+    }
+  }
+
+  function onDateChange(which) {
+    const today = getTodayLocalISO();
+    const sDatoEl = document.getElementById("book-start-dato");
+    const eDatoEl = document.getElementById("book-slut-dato");
+
+    if (sDatoEl.value < today) sDatoEl.value = today;
+    eDatoEl.min = sDatoEl.value;
+    if (eDatoEl.value < sDatoEl.value) eDatoEl.value = sDatoEl.value;
+
+    if (which === "start") populate15MinSelects();
+  }
+
+  function onStartTimeChange() {
+    const startVal = document.getElementById("book-start-tid").value;
+    if (!startVal) return;
+    const [hh, mm] = startVal.split(":").map(Number);
+    setDefaultEndFromStart(hh * 60 + mm);
+  }
+
+  function showForgotHint() {
+    document.getElementById("forgot-hint").style.display = "block";
+  }
+
+  function switchTab(tabName, btnEl) {
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    const viewEl = document.getElementById("view-" + tabName);
+    if (viewEl) viewEl.classList.add("active");
+    if (btnEl) btnEl.classList.add("active");
+    if (tabName === "book") onCycleSelectionChange();
+    if (tabName === "onsk") renderActiveWishes();
+    renderTopBanners();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function switchTabByName(tabName) {
+    const btn = document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
+    switchTab(tabName, btn);
+  }
+
+  function openAdminTab() {
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.getElementById("view-admin").classList.add("active");
+    if (currentAdminPin) loadAdmin();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function quickBook(cykelId) {
+    document.getElementById("book-cykel").value = String(cykelId);
+    switchTabByName("book");
+  }
+
+  async function refreshAppAndData() {
+    const txtEl = document.getElementById("last-updated-txt");
+    if (txtEl) txtEl.textContent = "Opdaterer...";
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+    } catch (e) {}
+    await loadStatus(true);
+  }
+
+  async function apiCall(payload) {
+    if (!API_URL || API_URL.includes("INDSÆT_DIN")) {
+      return { ok: false, error: "Backend-URL mangler i index.html." };
+    }
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  }
+
+  async function loadStatus(showUpdatedToast = false) {
+    const loader = document.getElementById("loading-status");
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 9000);
+
+    try {
+      const sep = API_URL.includes("?") ? "&" : "?";
+      const res = await fetch(`${API_URL}${sep}_t=${Date.now()}`, {
+        method: "GET",
+        redirect: "follow",
+        cache: "no-store",
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      const rawText = await res.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (parseErr) {
+        throw new Error("Google svarede ikke med JSON (tjek at Apps Script er implementeret med 'Alle').");
+      }
+
+      loader.style.display = "none";
+      if (!data.ok) throw new Error(data.error || "Ukendt fejl fra Apps Script");
+      cachedStatus = data;
+
+      const cfg = data.config || {};
+      document.getElementById("info-pris-gang").textContent = cfg.prisPrGang;
+      document.getElementById("info-pris-aar").textContent = cfg.prisAarskort;
+      document.getElementById("info-mp").textContent = cfg.mobilePay;
+      document.querySelectorAll(".dyn-gang").forEach(el => el.textContent = cfg.prisPrGang);
+      document.querySelectorAll(".dyn-aar").forEach(el => el.textContent = cfg.prisAarskort);
+      document.querySelectorAll(".dyn-mp").forEach(el => el.textContent = cfg.mobilePay);
+
+      const winterBox = document.getElementById("winter-banner-box");
+      if (cfg.vinterhiAktiv) {
+        const returStr = cfg.vinterhiReturDato ? formatDateDK(cfg.vinterhiReturDato) : "foråret";
+        winterBox.innerHTML = `
+          <div class="winter-banner">
+            <strong>❄️ Cyklerne er i vinterhi</strong><br/>
+            Vi passer godt på dem hen over vinteren – de kommer på gaden igen <strong>d. ${returStr}</strong>.
+          </div>
+        `;
+      } else {
+        winterBox.innerHTML = "";
+      }
+
+      const cycleOpts = data.cykler.map(c => `<option value="${c.id}">${c.navn}</option>`).join("");
+      document.getElementById("book-cykel").innerHTML = cycleOpts;
+      document.getElementById("fejl-cykel").innerHTML = cycleOpts;
+      if (preselectedCykelId) {
+        document.getElementById("book-cykel").value = preselectedCykelId;
+        document.getElementById("fejl-cykel").value = preselectedCykelId;
+      }
+
+      renderOverview();
+      renderActiveWishes();
+      renderTopBanners();
+
+      const now = new Date();
+      const updatedEl = document.getElementById("last-updated-txt");
+      if (updatedEl) {
+        updatedEl.textContent = `Sidst opdateret kl. ${formatTime24(now.toISOString())} (${APP_VERSION})`;
+      }
+      if (showUpdatedToast && updatedEl) {
+        updatedEl.textContent = `✓ Opdateret kl. ${formatTime24(now.toISOString())} (${APP_VERSION})`;
+      }
+    } catch (err) {
+      clearTimeout(timeoutId);
+      const reason = err.name === "AbortError"
+        ? "Forbindelsen til Google tog for lang tid (timeout)."
+        : (err.message || "Netværksfejl");
+      loader.innerHTML = `
+        <div class="alert alert-err">
+          Kunne ikke hente cykelstatus: <strong>${escapeHtml(reason)}</strong><br/>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="loadStatus(true)">Prøv igen</button>
+        </div>
+      `;
+    }
+  }
+
+  function renderOverview() {
+    const grid = document.getElementById("bike-cards");
+    const isWinter = cachedStatus.config && cachedStatus.config.vinterhiAktiv;
+
+    grid.innerHTML = cachedStatus.cykler.map(c => {
+      const aktivBooking = getActiveBookingForCycle(c.id);
+      let badgeHtml = `<span class="badge badge-ok">Ledig nu</span>`;
+      let extraInfo = "";
+      let btnHtml = `<button class="btn btn-primary" onclick="quickBook(${c.id})">Book ${c.navn}</button>`;
+
+      if (isWinter) {
+        badgeHtml = `<span class="badge badge-winter">Vinterhi</span>`;
+        btnHtml = `<button class="btn btn-outline" disabled style="opacity:0.5;">I vinterhi</button>`;
+      } else if (c.status !== "Klar") {
+        badgeHtml = `<span class="badge badge-err">Ude af drift</span>`;
+        extraInfo = `<p style="color:var(--err-txt); font-weight:700; margin:6px 0;">⚠️ ${c.fejlNote || "Midlertidigt lukket pga. fejl"}</p>`;
+        btnHtml = `<button class="btn btn-outline" disabled style="opacity:0.5;">Kan ikke bookes pt.</button>`;
+      } else if (aktivBooking) {
+        badgeHtml = `<span class="badge badge-busy">Optaget nu</span>`;
+        extraInfo = `<p style="color:var(--busy-txt); font-weight:700; margin:6px 0;">Lånt af ${aktivBooking.fornavn} til ${formatDateShort(aktivBooking.slutISO)} kl. ${formatTime24(aktivBooking.slutISO)}</p>`;
+        btnHtml = `<button class="btn btn-outline" onclick="quickBook(${c.id})">Book til senere</button>`;
+      }
+
+      return `
+        <div class="bike-card">
+          <div>
+            <div class="bike-header">
+              <h3 class="bike-title">🚲 ${c.navn}</h3>
+              ${badgeHtml}
+            </div>
+            <p class="bike-desc">${c.beskrivelse || ""}</p>
+            ${extraInfo}
+          </div>
+          ${btnHtml}
+        </div>
+      `;
+    }).join("");
+
+    const listEl = document.getElementById("upcoming-list");
+    if (cachedStatus.bookinger.length === 0) {
+      listEl.innerHTML = `<p style="color:var(--muted); margin:0;">Ingen kommende bookinger – cyklerne har masser af ledig tid!</p>`;
+    } else {
+      listEl.innerHTML = cachedStatus.bookinger.map(b => {
+        const sammeDag = formatDateShort(b.startISO) === formatDateShort(b.slutISO);
+        const tidsTekst = sammeDag
+          ? `${formatDateShort(b.startISO)} · kl. ${formatTime24(b.startISO)} – ${formatTime24(b.slutISO)}`
+          : `${formatDateShort(b.startISO)} kl. ${formatTime24(b.startISO)} → ${formatDateShort(b.slutISO)} kl. ${formatTime24(b.slutISO)}`;
+
+        return `
+          <div class="booking-item">
+            <div>
+              <strong>${b.cykelNavn}</strong><br/>
+              <span style="color:var(--muted); font-size:0.92rem;">${tidsTekst}</span>
+            </div>
+            <div style="font-weight:700; color:var(--primary);">${b.fornavn}</div>
+          </div>
+        `;
+      }).join("");
+    }
+  }
+
+  async function submitBooking() {
+    const resBox = document.getElementById("booking-result");
+    const cykelId = document.getElementById("book-cykel").value;
+    const startDato = document.getElementById("book-start-dato").value;
+    const startTid = document.getElementById("book-start-tid").value;
+    const slutDato = document.getElementById("book-slut-dato").value;
+    const slutTid = document.getElementById("book-slut-tid").value;
+    const tlf = document.getElementById("book-tlf").value.trim();
+    const accept = document.getElementById("book-accept").checked;
+
+    if (!startDato || !slutDato || !startTid || !slutTid || !tlf) {
+      resBox.innerHTML = `<div class="alert alert-err">Udfyld venligst datoer, tidspunkter og dit mobilnummer.</div>`;
+      return;
+    }
+    if (!accept) {
+      resBox.innerHTML = `<div class="alert alert-err">Husk at sætte flueben i, at du accepterer vilkårene.</div>`;
+      return;
+    }
+
+    const startObj = new Date(`${startDato}T${startTid}:00`);
+    const slutObj = new Date(`${slutDato}T${slutTid}:00`);
+
+    if (slutObj <= startObj) {
+      resBox.innerHTML = `<div class="alert alert-err">Sluttidspunktet skal være efter starttidspunktet.</div>`;
+      return;
+    }
+
+    const now = new Date();
+    if (startObj < now) {
+      resBox.innerHTML = `<div class="alert alert-err">Starttidspunktet ligger i fortiden. Vælg et tidspunkt fra nu og frem.</div>`;
+      populate15MinSelects();
+      return;
+    }
+
+    const activeBooking = getActiveBookingForCycle(cykelId);
+    if (activeBooking && startObj < new Date(activeBooking.slutISO)) {
+      resBox.innerHTML = `<div class="alert alert-err">Cyklen er optaget til kl. ${formatTime24(activeBooking.slutISO)}. Vælg en starttid fra kl. ${formatTime24(activeBooking.slutISO)} eller senere.</div>`;
+      return;
+    }
+
+    const startISO = startObj.toISOString();
+    const slutISO = slutObj.toISOString();
+
+    resBox.innerHTML = `<div class="spinner">Opretter booking...</div>`;
+    localStorage.setItem("olholm_tlf", tlf);
+
+    const data = await apiCall({ action: "book", cykelId, startISO, slutISO, telefon: tlf });
+    if (!data.ok) {
+      resBox.innerHTML = `<div class="alert alert-err">${data.error}</div>`;
+      return;
+    }
+
+    updateStoredUserSummary({
+      telefon: tlf,
+      navn: data.navn || "",
+      type: data.harGyldigtAarskort ? "Årskort" : "Pr. gang",
+      gyldigTil: data.gyldigTil || "",
+      activeBooking: {
+        bookingId: data.bookingId,
+        cykelNavn: data.cykelNavn,
+        startISO,
+        slutISO
+      }
+    });
+
+    const calBtnHtml = `
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;"
+        onclick="downloadCalendarInvite('${escapeJsAttr(data.cykelNavn)}', '${startISO}', '${slutISO}', '${data.bookingId}')">
+        📅 Tilføj påmindelse i kalender (10 min. før)
+      </button>
+    `;
+
+    if (data.harGyldigtAarskort) {
+      resBox.innerHTML = `
+        <div class="code-reveal">
+          <div style="font-weight:800; color:var(--ok-txt);">✅ Booking bekræftet for ${data.navn}!</div>
+          <div style="font-size:0.9rem; color:var(--ok-txt);">(Aktivt årskort ${data.gyldigTil ? "til " + formatDateDK(data.gyldigTil) : ""} – 0 kr.)</div>
+          <div style="margin-top:8px;">Låsekode til <strong>${data.cykelNavn}</strong>:</div>
+          <div class="code-digits">${data.laasekode}</div>
+          <div style="font-size:0.9rem; color:var(--muted);">God tur i og omkring Ølholm! Husk at låse cyklen igen ved aflevering.</div>
+          ${calBtnHtml}
+        </div>
+      `;
+    } else {
+      resBox.innerHTML = `
+        <div class="mp-box" id="mp-gate-${data.bookingId}">
+          <div style="font-weight:800; color:var(--mp-txt); font-size:1.1rem;">📱 Betaling pr. tur (${data.beloeb} kr.)</div>
+          <p style="margin:8px 0;">Overfør <strong>${data.beloeb} kr.</strong> på MobilePay til:</p>
+          <div style="font-size:1.4rem; font-weight:900;">${data.mobilePay}</div>
+          <p style="margin:8px 0 4px;">Skriv denne kode i MobilePay-beskeden:</p>
+          <div class="mp-ref">${data.bookingId}</div>
+          <button class="btn btn-mp" onclick="unlockAfterPayment('${data.bookingId}', '${tlf}', '${escapeJsAttr(data.cykelNavn)}', '${startISO}', '${slutISO}')">
+            ✅ Jeg har overført via MobilePay – vis låsekode
+          </button>
+        </div>
+      `;
+    }
+    loadStatus();
+  }
+
+  async function unlockAfterPayment(bookingId, tlf, cykelNavn, startISO, slutISO) {
+    const gate = document.getElementById("mp-gate-" + bookingId);
+    gate.innerHTML = `<div class="spinner">Henter låsekode...</div>`;
+    const res = await apiCall({ action: "confirmPayment", bookingId, telefon: tlf });
+    if (!res.ok) {
+      gate.innerHTML = `<div class="alert alert-err">${res.error}</div>`;
+      return;
+    }
+    const calBtnHtml = (startISO && slutISO) ? `
+      <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;"
+        onclick="downloadCalendarInvite('${escapeJsAttr(cykelNavn)}', '${startISO}', '${slutISO}', '${bookingId}')">
+        📅 Tilføj påmindelse i kalender (10 min. før)
+      </button>
+    ` : "";
+
+    gate.outerHTML = `
+      <div class="code-reveal">
+        <div style="font-weight:800; color:var(--ok-txt);">✅ Tak for betalingen!</div>
+        <div style="margin-top:6px;">Låsekode til <strong>${cykelNavn}</strong>:</div>
+        <div class="code-digits">${res.laasekode}</div>
+        <div style="font-size:0.9rem; color:var(--muted);">God tur! Under <em>Min kode</em> kan du aflevere cyklen før tid, hvis du kommer tidligere hjem.</div>
+        ${calBtnHtml}
+      </div>
+    `;
+  }
+
+  async function fetchMyBookings() {
+    const tlf = document.getElementById("mine-tlf").value.trim();
+    const out = document.getElementById("mine-result");
+    if (!tlf) return;
+    localStorage.setItem("olholm_tlf", tlf);
+    out.innerHTML = `<div class="spinner">Søger...</div>`;
+
+    const data = await apiCall({ action: "myBookings", telefon: tlf });
+    if (!data.ok) {
+      out.innerHTML = `<div class="alert alert-err">${data.error}</div>`;
+      return;
+    }
+
+    const now = new Date();
+    const currentActive = (data.bookinger || []).find(b => new Date(b.startISO) <= now && new Date(b.slutISO) > now) || null;
+    updateStoredUserSummary({
+      telefon: tlf,
+      navn: data.navn || "",
+      type: data.type || "",
+      gyldigTil: data.gyldigTil || "",
+      activeBooking: currentActive ? {
+        bookingId: currentActive.bookingId,
+        cykelNavn: currentActive.cykelNavn,
+        startISO: currentActive.startISO,
+        slutISO: currentActive.slutISO
+      } : null
+    });
+
+    let headerInfo = `<p><strong>Hej ${data.navn}!</strong> (${data.type}${data.gyldigTil ? " · gyldig til " + formatDateDK(data.gyldigTil) : ""})</p>`;
+
+    if (data.bookinger.length === 0) {
+      out.innerHTML = headerInfo + `<div class="alert alert-ok">Du har ingen aktive eller kommende bookinger lige nu.</div>`;
+      return;
+    }
+
+    out.innerHTML = headerInfo + data.bookinger.map(b => `
+      <div class="card" style="background:#F9FBF9;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>🚲 ${b.cykelNavn}</strong>
+          ${b.erBetaltEllerAarskort
+            ? `<span class="badge badge-ok">Kode: ${b.laasekode}</span>`
+            : `<span class="badge badge-wait">Afventer MobilePay</span>`
+          }
+        </div>
+        <div style="margin:6px 0; color:var(--muted);">
+          ${formatDateShort(b.startISO)} kl. ${formatTime24(b.startISO)} → ${formatDateShort(b.slutISO)} kl. ${formatTime24(b.slutISO)}
+        </div>
+        ${!b.erBetaltEllerAarskort ? `
+          <div style="background:var(--mp-bg); padding:10px; border-radius:8px; margin:8px 0; font-size:0.92rem;">
+            Overfør <strong>${b.beloeb} kr.</strong> til MobilePay <strong>${b.mobilePay}</strong> (tekst: <strong>${b.bookingId}</strong>)
+            <button class="btn btn-mp btn-sm" style="display:block; width:100%; margin-top:8px;" onclick="unlockInMyList('${b.bookingId}', '${tlf}')">
+              Jeg har overført – vis kode
+            </button>
+          </div>
+        ` : ""}
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+          <button type="button" class="btn btn-outline btn-sm"
+            onclick="downloadCalendarInvite('${escapeJsAttr(b.cykelNavn)}', '${b.startISO}', '${b.slutISO}', '${b.bookingId}')">
+            📅 Tilføj til kalender
+          </button>
+          ${b.erIgang ? `
+            <button class="btn btn-primary btn-sm" onclick="finishBooking('${b.bookingId}', 'returnEarly')">
+              ✅ Jeg har stillet cyklen tilbage nu (frigiv)
+            </button>
+          ` : ""}
+          <button class="btn btn-outline btn-sm" onclick="finishBooking('${b.bookingId}', 'cancel')">
+            Aflys booking
+          </button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  async function unlockInMyList(bookingId, tlf) {
+    await apiCall({ action: "confirmPayment", bookingId, telefon: tlf });
+    fetchMyBookings();
+  }
+
+  async function finishBooking(bookingId, mode) {
+    const msg = mode === "returnEarly"
+      ? "Er cyklen låst og sat tilbage på sin plads, så en anden kan booke den nu?"
+      : "Vil du aflyse denne booking, så en anden i Ølholm kan bruge cyklen?";
+    if (!confirm(msg)) return;
+    const tlf = document.getElementById("mine-tlf").value.trim();
+    const res = await apiCall({ action: "cancelBooking", telefon: tlf, bookingId, mode });
+    if (!res.ok) {
+      alert(res.error || "Kunne ikke opdatere bookingen.");
+      return;
+    }
+    if (mode === "returnEarly" || mode === "cancel") {
+      updateStoredUserSummary({ activeBooking: null });
+    }
+    await fetchMyBookings();
+    await loadStatus();
+  }
+
+  async function submitAccessRequest() {
+    const navn = document.getElementById("bliv-navn").value.trim();
+    const telefon = document.getElementById("bliv-tlf").value.trim();
+    const type = document.getElementById("bliv-type").value;
+    const out = document.getElementById("bliv-result");
+
+    out.innerHTML = `<div class="spinner">Sender anmodning...</div>`;
+    const res = await apiCall({ action: "requestAccess", navn, telefon, type });
+    if (!res.ok) {
+      out.innerHTML = `<div class="alert alert-err">${res.error}</div>`;
+      return;
+    }
+    localStorage.setItem("olholm_tlf", telefon);
+    out.innerHTML = `<div class="alert alert-ok">✅ Tak ${navn}! Din anmodning er sendt til tovholderen. Så snart du er godkendt, kan du booke direkte med dit mobilnummer.</div>`;
+    document.getElementById("bliv-navn").value = "";
+  }
+
+  async function submitFault() {
+    const resBox = document.getElementById("fejl-result");
+    const cykelId = document.getElementById("fejl-cykel").value;
+    const kategori = document.getElementById("fejl-kat").value;
+    const beskrivelse = document.getElementById("fejl-besk").value.trim();
+    const meldtAf = document.getElementById("fejl-af").value.trim();
+    const udeAfDrift = document.getElementById("fejl-stop").checked;
+
+    resBox.innerHTML = `<div class="spinner">Sender fejlmelding...</div>`;
+    const data = await apiCall({ action: "reportFault", cykelId, kategori, beskrivelse, meldtAf, udeAfDrift });
+    if (!data.ok) {
+      resBox.innerHTML = `<div class="alert alert-err">${data.error}</div>`;
+      return;
+    }
+
+    resBox.innerHTML = `<div class="alert alert-ok">Tak for hjælpen! Fejlmeldingen er registreret hos tovholderen.</div>`;
+    document.getElementById("fejl-besk").value = "";
+    document.getElementById("fejl-stop").checked = false;
+    loadStatus();
+  }
+
+  function toggleWishPinField() {
+    const rolle = document.getElementById("onsk-rolle").value;
+    document.getElementById("onsk-pin-wrap").style.display = rolle === "Tovholder" ? "block" : "none";
+  }
+
+  async function submitWish() {
+    const resBox = document.getElementById("onsk-result");
+    const rolle = document.getElementById("onsk-rolle").value;
+    const pin = document.getElementById("onsk-pin").value.trim();
+    const afsender = document.getElementById("onsk-navn").value.trim();
+    const oenske = document.getElementById("onsk-tekst").value.trim();
+
+    if (!oenske) {
+      resBox.innerHTML = `<div class="alert alert-err">Skriv venligst et funktionsønske før du sender.</div>`;
+      return;
+    }
+
+    resBox.innerHTML = `<div class="spinner">Sender ønske...</div>`;
+    const data = await apiCall({ action: "submitWish", rolle, adminPin: pin, afsender, oenske });
+    if (!data.ok) {
+      resBox.innerHTML = `<div class="alert alert-err">${data.error}</div>`;
+      return;
+    }
+
+    resBox.innerHTML = `<div class="alert alert-ok">✅ Tak for dit forslag! Ønsket er gemt og vises nu under Aktive ønsker.</div>`;
+    document.getElementById("onsk-tekst").value = "";
+    await loadStatus();
+  }
+
+  function renderActiveWishes() {
+    const listEl = document.getElementById("active-wishes-list");
+    if (!listEl) return;
+    const onsker = cachedStatus.aktiveOnsker || [];
+
+    if (onsker.length === 0) {
+      listEl.innerHTML = `<p style="color:var(--muted); margin:0;">Ingen aktive ønsker lige nu.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = onsker.map(o => {
+      const badgeClass = o.status === "Læst" ? "badge-ok" : "badge-wait";
+      const statusLabel = o.status === "Læst" ? "Læst" : "Aktiv / Ny";
+      return `
+        <div class="wish-item">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+            <span style="font-size:0.84rem; color:var(--muted);">
+              <strong>${o.afsender || "Anonym"}</strong> · ${o.rolle}${o.dato ? " · " + formatDateDK(o.dato) : ""}
+            </span>
+            <span class="badge ${badgeClass}">${statusLabel}</span>
+          </div>
+          <div style="font-weight:600;">${escapeHtml(o.oenske)}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  let currentAdminPin = "";
+
+  async function loadAdmin() {
+    const pin = currentAdminPin || document.getElementById("admin-pin").value.trim();
+    const panel = document.getElementById("admin-panel");
+    panel.style.display = "block";
+    panel.innerHTML = `<div class="spinner">Henter tovholder-oversigt...</div>`;
+
+    const data = await apiCall({ action: "admin_getAll", adminPin: pin });
+
+    if (!data.ok) {
+      panel.style.display = "none";
+      alert(data.error);
+      return;
+    }
+    currentAdminPin = pin;
+    document.getElementById("admin-login-box").style.display = "none";
+
+    const afventende = data.brugere.filter(u => u.status.toLowerCase() === "afventer");
+    const aktive = data.brugere.filter(u => u.status.toLowerCase() === "aktiv");
+    const uafstemte = data.bookinger.filter(b => b.BetalingsType === "Pr. gang" && b.KassererGodkendt !== "Ja" && b.Status === "Aktiv");
+
+    let html = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <span class="badge badge-ok">Logget ind: ${data.loggedInAs}</span>
+        <button class="btn btn-outline btn-sm" onclick="loadAdmin()">🔄 Opdater liste</button>
+      </div>
+    `;
+
+    const renderMobilePayCard = (allowApprove) => {
+      let cHtml = `<div class="card" style="background:${uafstemte.length > 0 ? "#EEF2FF" : "#F8FAF8"}; border-color:${uafstemte.length > 0 ? "#818CF8" : "var(--border)"};">
+        <h3 style="margin-top:0; color:${uafstemte.length > 0 ? "#3730A3" : "var(--primary)"};">
+          💳 MobilePay-tjek (${uafstemte.length} uafstemte)${!allowApprove ? " · Indblik" : ""}
+        </h3>`;
+      if (!allowApprove) {
+        cHtml += `<p style="font-size:0.86rem; color:var(--muted); margin-top:0;">Indblik for systembygger – afstemning håndteres af tovholder.</p>`;
+      }
+      if (uafstemte.length === 0) {
+        cHtml += `<p style="color:var(--muted); margin:0;">Alle enkeltture er afstemt!</p>`;
+      } else {
+        cHtml += uafstemte.map(b => `
+          <div class="booking-item">
+            <div>
+              <strong>${b.BookingID}</strong> · ${b.Navn} (${b.Telefon}) · ${b.Beloeb} kr.<br/>
+              <span style="font-size:0.85rem; color:var(--muted);">Status: ${b.BrugerBekraeftet}</span>
+            </div>
+            ${allowApprove
+              ? `<button class="btn btn-primary btn-sm" onclick="approvePayment('${b.BookingID}')">Set i MobilePay ✓</button>`
+              : `<span class="badge badge-wait">Afventer tovholder</span>`
+            }
+          </div>
+        `).join("");
+      }
+      cHtml += `</div>`;
+      return cHtml;
+    };
+
+    if (data.isMaster) {
+      const nyeOnsker = (data.onsker || []).filter(o => o.status !== "Læst");
+      const laesteOnsker = (data.onsker || []).filter(o => o.status === "Læst");
+      const totalOnsker = nyeOnsker.length + laesteOnsker.length;
+
+      html += `
+        <div class="card" style="background:#FFFDF5; border-color:#EAB308;">
+          <h3 style="margin-top:0; color:#854D0E;">💡 Ønskeboks – Master (${totalOnsker} aktive)</h3>
+          <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
+            Markér ønsker som læst for at gennemgå dem, og slet/marker udført først når opgaven er løst.
+          </p>
+
+          <div style="background:#FFFFFF; border:1px solid #FDE68A; border-radius:10px; padding:12px;">
+            <strong style="color:#92400E;">📥 Nye / Ulæste ønsker (${nyeOnsker.length})</strong>
+            ${nyeOnsker.length === 0
+              ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen ulæste ønsker.</p>`
+              : nyeOnsker.map(o => `
+                <div class="booking-item">
+                  <div>
+                    <strong>${escapeHtml(o.oenske)}</strong><br/>
+                    <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)} · ${formatDateDK(o.dato)}</span>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn btn-primary btn-sm" onclick="markWishRead('${o.id}')">Markér som læst</button>
+                    <button class="btn btn-danger btn-sm" onclick="completeWish('${o.id}')">Udført & slet</button>
+                  </div>
+                </div>
+              `).join("")
+            }
+          </div>
+
+          <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:10px; padding:12px; margin-top:8px;">
+            <strong style="color:#166534;">📖 Læste ønsker – afventer udførelse (${laesteOnsker.length})</strong>
+            ${laesteOnsker.length === 0
+              ? `<p style="color:var(--muted); font-size:0.9rem; margin:6px 0 0;">Ingen læste ønsker på venteliste.</p>`
+              : laesteOnsker.map(o => `
+                <div class="booking-item">
+                  <div>
+                    <strong>${escapeHtml(o.oenske)}</strong><br/>
+                    <span style="font-size:0.84rem; color:var(--muted);">${escapeHtml(o.afsender || "Anonym")} · ${escapeHtml(o.rolle)}${o.laestDato ? " · Læst " + formatDateDK(o.laestDato) : ""}</span>
+                  </div>
+                  <button class="btn btn-danger btn-sm" onclick="completeWish('${o.id}')">Udført & slet</button>
+                </div>
+              `).join("")
+            }
+          </div>
+        </div>
+      `;
+
+      html += `
+        <details class="admin-box" style="background:#F0F9FF; border-color:#38BDF8;">
+          <summary style="color:#0369A1;">🛡️ Master-kontrol: Tovholder-koder (${data.tovholdere.length})</summary>
+          <div class="admin-box-body">
+            <p style="font-size:0.9rem; color:var(--muted); margin-top:8px;">Opret, ret eller slet personlige koder til tovholderne.</p>
+            <input type="hidden" id="tov-edit-id" value="" />
+            <div class="row-2">
+              <input type="text" id="tov-navn" placeholder="Tovholder navn (f.eks. Karen)" />
+              <input type="text" maxlength="8" id="tov-pin" placeholder="Kode (mindst 4 cifre)" />
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveTovholder()">Gem tovholder-kode</button>
+            <div style="margin-top:12px;">
+              ${data.tovholdere.map(t => `
+                <div class="booking-item">
+                  <span><strong>${t.navn}</strong> · Kode: <code>${t.pin}</code></span>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn btn-outline btn-sm" onclick="editTovholder('${t.id}', '${t.navn.replace(/'/g, "")}', '${t.pin}')">Ret</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteTovholder('${t.id}')">Slet</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </details>
+      `;
+
+      html += renderMobilePayCard(false);
+    } else {
+      html += `<div class="card" style="background:${afventende.length > 0 ? "#FFFBEB" : "#F8FAF8"}; border-color:${afventende.length > 0 ? "#F59E0B" : "var(--border)"};">
+        <h3 style="margin-top:0; color:${afventende.length > 0 ? "#B45309" : "var(--primary)"};">
+          🔔 Nye anmodninger om adgang (${afventende.length})
+        </h3>`;
+      if (afventende.length === 0) {
+        html += `<p style="color:var(--muted); margin:0;">Ingen afventende anmodninger lige nu.</p>`;
+      } else {
+        html += afventende.map(u => `
+          <div class="booking-item">
+            <div>
+              <strong>${u.navn}</strong> (${u.telefon})<br/>
+              <span style="font-size:0.9rem;">Ønsker: <strong>${u.type}</strong></span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-primary btn-sm" onclick="approveUser('${u.telefon}', '${u.navn.replace(/'/g, "")}', '${u.type}')">✅ Godkend</button>
+              <button class="btn btn-danger btn-sm" onclick="removeUser('${u.telefon}')">Afvis</button>
+            </div>
+          </div>
+        `).join("");
+      }
+      html += `</div>`;
+
+      html += renderMobilePayCard(true);
+
+      html += `<div class="card" style="background:${data.fejl.length > 0 ? "#FEF2F2" : "#F8FAF8"}; border-color:${data.fejl.length > 0 ? "#F87171" : "var(--border)"};">
+        <h3 style="margin-top:0; color:${data.fejl.length > 0 ? "var(--err-txt)" : "var(--primary)"};">
+          🔧 Åbne fejlmeldinger (${data.fejl.length})
+        </h3>`;
+      if (data.fejl.length === 0) {
+        html += `<p style="color:var(--muted); margin:0;">Ingen åbne fejlmeldinger.</p>`;
+      } else {
+        html += data.fejl.map(f => `
+          <div class="booking-item">
+            <div>
+              <strong>${f.CykelNavn}: ${f.Kategori}</strong> (${formatDateShort(f.Dato)})<br/>
+              <span>${f.Beskrivelse || "Ingen note"} – Meldt af: ${f.MeldtAf}</span>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="resolveFault('${f.FejlID}')">Marker løst</button>
+          </div>
+        `).join("");
+      }
+      html += `</div>`;
+    }
+
+    const defaultNextYear = new Date().getFullYear() + "-12-31";
+    html += `
+      <details class="admin-box">
+        <summary>👥 Borgere & Medlemmer (${aktive.length} godkendte)</summary>
+        <div class="admin-box-body">
+          <div style="margin-top:8px; margin-bottom:12px;">
+            <strong>Opret eller opdater borger direkte (f.eks. hjælp ved opkald)</strong>
+            <div class="row-2">
+              <input type="text" id="new-user-navn" placeholder="Navn (f.eks. Gerda)" />
+              <input type="tel" id="new-user-tlf" placeholder="Mobil (8 cifre)" />
+            </div>
+            <div class="row-2" style="margin-top:8px;">
+              <select id="new-user-type">
+                <option value="Pr. gang">Pr. gang</option>
+                <option value="Årskort">Årskort</option>
+              </select>
+              <input type="date" id="new-user-gyldig" value="${defaultNextYear}" />
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveUserManual()">Gem / opret borger</button>
+          </div>
+          <div style="max-height:240px; overflow-y:auto; background:#FFFFFF; border:1px solid var(--border); border-radius:10px; padding:8px;">
+            ${aktive.map(u => `
+              <div class="booking-item">
+                <div>
+                  <strong>${u.navn}</strong> (${u.telefon})<br/>
+                  <span style="font-size:0.85rem; color:var(--muted);">${u.type}${u.gyldigTil ? " · til " + formatDateDK(u.gyldigTil) : ""}</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button class="btn btn-outline btn-sm" onclick="fillUserEdit('${u.telefon}', '${u.navn.replace(/'/g, "")}', '${u.type}', '${u.gyldigTil}')">Ret</button>
+                  <button class="btn btn-danger btn-sm" onclick="removeUser('${u.telefon}')">Fjern</button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </details>
+    `;
+
+    let cyclesInner = "";
+    data.cykler.forEach(c => {
+      cyclesInner += `
+        <div class="card" style="background:#FFFFFF; margin-top:10px; margin-bottom:10px;">
+          <div class="row-2">
+            <div>
+              <label style="margin-top:0;">Cykelnavn</label>
+              <input type="text" id="adm-name-${c.id}" value="${c.navn}" />
+            </div>
+            <div>
+              <label style="margin-top:0;">4-cifret låsekode</label>
+              <input type="text" maxlength="4" id="adm-code-${c.id}" value="${c.laasekode}" />
+            </div>
+          </div>
+          <label>Beskrivelse / udstyr</label>
+          <input type="text" id="adm-desc-${c.id}" value="${c.beskrivelse}" />
+          <label>Status</label>
+          <select id="adm-stat-${c.id}">
+            <option value="Klar" ${c.status === "Klar" ? "selected" : ""}>Klar</option>
+            <option value="Ude af drift" ${c.status !== "Klar" ? "selected" : ""}>Ude af drift</option>
+          </select>
+          <div style="display:flex; justify-content:space-between; margin-top:8px;">
+            <button class="btn btn-primary btn-sm" onclick="saveCycle(${c.id})">Gem ${c.navn}</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteCycle(${c.id}, '${c.navn}')">Slet cykel</button>
+          </div>
+        </div>
+      `;
+    });
+    cyclesInner += `
+      <div class="card" style="background:#F0FDF4; border-style:dashed; margin-bottom:0;">
+        <strong>+ Tilføj en ny cykel (f.eks. Ølholm ${data.cykler.length + 1})</strong>
+        <div class="row-2">
+          <input type="text" id="new-cycle-navn" placeholder="Navn (f.eks. Ølholm ${data.cykler.length + 1})" />
+          <input type="text" maxlength="4" id="new-cycle-code" placeholder="Låsekode (4 cifre)" />
+        </div>
+        <input type="text" id="new-cycle-desc" placeholder="Beskrivelse (f.eks. El-cykel m. kurv)" style="margin-top:8px;" />
+        <button class="btn btn-primary btn-sm" onclick="addCycle()">+ Opret cykel</button>
+      </div>
+    `;
+    html += `
+      <details class="admin-box">
+        <summary>🚲 Cykler & 4-cifrede låsekoder (${data.cykler.length})</summary>
+        <div class="admin-box-body">${cyclesInner}</div>
+      </details>
+    `;
+
+    const cfg = data.config || {};
+    html += `
+      <details class="admin-box">
+        <summary>❄️ Vinterhi & Sæson (${(cfg.VinterhiAktiv || "Nej") === "Ja" ? "Aktiv" : "Kører normalt"})</summary>
+        <div class="admin-box-body">
+          <div class="checkbox-row" style="margin-top:10px; background:#FFFFFF;">
+            <input type="checkbox" id="adm-winter" ${(cfg.VinterhiAktiv || "Nej") === "Ja" ? "checked" : ""} />
+            <label for="adm-winter" style="margin:0;">❄️ Sæt cyklerne i vinterhi (låser for nye bookinger)</label>
+          </div>
+          <label>Forventet returdato (vises på forsiden)</label>
+          <input type="date" id="adm-winter-date" value="${cfg.VinterhiReturDato || ""}" />
+          <button class="btn btn-primary btn-sm" onclick="saveConfig()">Gem vinterhi / indstillinger</button>
+        </div>
+      </details>
+    `;
+
+    html += `
+      <details class="admin-box">
+        <summary>💰 Priser & MobilePay (${cfg.PrisPrGang || 25} kr. / ${cfg.PrisAarskort || 150} kr.)</summary>
+        <div class="admin-box-body">
+          <label style="margin-top:10px;">MobilePay-nummer</label>
+          <input type="text" id="adm-mp" value="${cfg.MobilePay || ""}" />
+          <div class="row-2">
+            <div>
+              <label>Pris pr. tur (kr.)</label>
+              <input type="number" id="adm-pgang" value="${cfg.PrisPrGang || 25}" />
+            </div>
+            <div>
+              <label>Pris årskort (kr.)</label>
+              <input type="number" id="adm-paar" value="${cfg.PrisAarskort || 150}" />
+            </div>
+          </div>
+          <div class="checkbox-row" style="background:#FFFFFF;">
+            <input type="checkbox" id="adm-openreq" ${(cfg.AabenForAnmodninger || "Ja") === "Ja" ? "checked" : ""} />
+            <label for="adm-openreq" style="margin:0;">Tillad at nye borgere selv kan anmode om adgang</label>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveConfig()">Gem priser & indstillinger</button>
+        </div>
+      </details>
+    `;
+
+    html += `
+      <details class="admin-box">
+        <summary>📜 Seneste booking-log (sidste 20)</summary>
+        <div class="admin-box-body" style="max-height:260px; overflow-y:auto;">
+          ${data.bookinger.slice(0, 20).map(b => `
+            <div style="font-size:0.88rem; padding:6px 0; border-bottom:1px solid #E5ECE5;">
+              <strong>${b.CykelNavn}</strong> · ${b.Navn} (${b.Telefon}) · ${formatDateShort(b.StartISO)} ${formatTime24(b.StartISO)}–${formatDateShort(b.SlutISO)} ${formatTime24(b.SlutISO)} [${b.Status} / ${b.BetalingsType}]
+            </div>
+          `).join("")}
+        </div>
+      </details>
+    `;
+
+    panel.innerHTML = html;
+  }
+
+  async function markWishRead(oenskeId) {
+    await apiCall({ action: "admin_markWishRead", adminPin: currentAdminPin, oenskeId });
+    loadAdmin();
+    loadStatus();
+  }
+
+  async function completeWish(oenskeId) {
+    if (!confirm("Marker ønsket som udført og fjern det fra aktive ønsker? (Det gemmes som Udført i Sheet-loggen).")) return;
+    await apiCall({ action: "admin_completeWish", adminPin: currentAdminPin, oenskeId });
+    loadAdmin();
+    loadStatus();
+  }
+
+  async function saveCycle(id) {
+    const navn = document.getElementById(`adm-name-${id}`).value;
+    const beskrivelse = document.getElementById(`adm-desc-${id}`).value;
+    const laasekode = document.getElementById(`adm-code-${id}`).value;
+    const status = document.getElementById(`adm-stat-${id}`).value;
+    await apiCall({ action: "admin_updateCycle", adminPin: currentAdminPin, id, navn, beskrivelse, laasekode, status });
+    alert("Cyklen er opdateret!");
+    loadStatus();
+  }
+
+  async function addCycle() {
+    const navn = document.getElementById("new-cycle-navn").value;
+    const laasekode = document.getElementById("new-cycle-code").value;
+    const beskrivelse = document.getElementById("new-cycle-desc").value;
+    await apiCall({ action: "admin_addCycle", adminPin: currentAdminPin, navn, laasekode, beskrivelse });
+    loadAdmin();
+    loadStatus();
+  }
+
+  async function deleteCycle(id, navn) {
+    if (!confirm(`Er du sikker på, at du vil fjerne ${navn} helt fra systemet?`)) return;
+    await apiCall({ action: "admin_deleteCycle", adminPin: currentAdminPin, id });
+    loadAdmin();
+    loadStatus();
+  }
+
+  async function saveConfig() {
+    const mobilePay = document.getElementById("adm-mp").value;
+    const prisPrGang = document.getElementById("adm-pgang").value;
+    const prisAarskort = document.getElementById("adm-paar").value;
+    const aabenForAnmodninger = document.getElementById("adm-openreq").checked;
+    const vinterhiAktiv = document.getElementById("adm-winter").checked;
+    const vinterhiReturDato = document.getElementById("adm-winter-date").value;
+    await apiCall({
+      action: "admin_saveConfig",
+      adminPin: currentAdminPin,
+      mobilePay, prisPrGang, prisAarskort, aabenForAnmodninger, vinterhiAktiv, vinterhiReturDato
+    });
+    alert("Indstillinger gemt!");
+    loadStatus();
+  }
+
+  function fillUserEdit(tlf, navn, type, gyldigTil) {
+    document.getElementById("new-user-tlf").value = tlf;
+    document.getElementById("new-user-navn").value = navn;
+    document.getElementById("new-user-type").value = type;
+    if (gyldigTil) document.getElementById("new-user-gyldig").value = gyldigTil;
+  }
+
+  async function saveUserManual() {
+    const navn = document.getElementById("new-user-navn").value;
+    const telefon = document.getElementById("new-user-tlf").value;
+    const type = document.getElementById("new-user-type").value;
+    const gyldigTil = document.getElementById("new-user-gyldig").value;
+    const res = await apiCall({ action: "admin_saveUser", adminPin: currentAdminPin, navn, telefon, type, gyldigTil });
+    if (!res.ok) return alert(res.error);
+    loadAdmin();
+  }
+
+  async function approveUser(telefon, navn, type) {
+    const gyldigTil = new Date().getFullYear() + "-12-31";
+    await apiCall({ action: "admin_saveUser", adminPin: currentAdminPin, telefon, navn, type, gyldigTil });
+    loadAdmin();
+  }
+
+  async function removeUser(telefon) {
+    if (!confirm("Fjern denne bruger?")) return;
+    await apiCall({ action: "admin_removeUser", adminPin: currentAdminPin, telefon });
+    loadAdmin();
+  }
+
+  async function approvePayment(bookingId) {
+    await apiCall({ action: "admin_approvePayment", adminPin: currentAdminPin, bookingId });
+    loadAdmin();
+  }
+
+  async function resolveFault(fejlId) {
+    await apiCall({ action: "admin_resolveFault", adminPin: currentAdminPin, fejlId });
+    loadAdmin();
+  }
+
+  function editTovholder(id, navn, pin) {
+    document.getElementById("tov-edit-id").value = id;
+    document.getElementById("tov-navn").value = navn;
+    document.getElementById("tov-pin").value = pin;
+  }
+
+  async function saveTovholder() {
+    const id = document.getElementById("tov-edit-id").value;
+    const navn = document.getElementById("tov-navn").value;
+    const pin = document.getElementById("tov-pin").value;
+    const res = await apiCall({ action: "admin_saveTovholder", adminPin: currentAdminPin, id, navn, pin });
+    if (!res.ok) return alert(res.error);
+    loadAdmin();
+  }
+
+  async function deleteTovholder(id) {
+    if (!confirm("Slet denne tovholder-kode?")) return;
+    await apiCall({ action: "admin_deleteTovholder", adminPin: currentAdminPin, id });
+    loadAdmin();
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escapeJsAttr(str) {
+    return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  }
+
+  function formatTime24(iso) {
+    const d = new Date(iso);
+    const h = String(d.getHours()).padStart(2, "0");
+    const m = String(d.getMinutes()).padStart(2, "0");
+    return `${h}:${m}`;
+  }
+  function formatDateShort(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString("da-DK", { weekday: "short", day: "numeric", month: "short" });
+  }
+  function formatDateDK(yyyy_mm_dd) {
+    if (!yyyy_mm_dd) return "";
+    const parts = String(yyyy_mm_dd).split("-");
+    if (parts.length !== 3) return yyyy_mm_dd;
+    return `${parts[2]}.${parts[1]}.${parts[0]}`;
+  }
+</script>
+
+</body>
+</html>
